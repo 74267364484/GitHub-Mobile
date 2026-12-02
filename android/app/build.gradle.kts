@@ -11,8 +11,8 @@ android {
         applicationId = "com.octodeck.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.6.2"
+        versionCode = 700
+        versionName = "7.0.0"
     }
 
     signingConfigs {

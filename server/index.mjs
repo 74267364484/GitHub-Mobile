@@ -423,6 +423,58 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname
 
   try {
+    if (p === '/api/auth/device/code' && req.method === 'POST') {
+      const body = JSON.parse((await readBody(req)) || '{}')
+      const clientId = String(body.client_id || '').trim()
+      const scope = String(body.scope || 'repo read:user workflow notifications gist')
+      if (!clientId) {
+        json(res, 400, { error: 'missing_client_id', error_description: '请先填写 GitHub OAuth App Client ID' })
+        return
+      }
+      const form = new URLSearchParams({ client_id: clientId, scope }).toString()
+      const r = await requestUpstream({
+        method: 'POST',
+        url: 'https://github.com/login/device/code',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/json',
+          'user-agent': 'GitHub Mobile',
+        },
+        body: form,
+      })
+      res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(r.body)
+      return
+    }
+
+    if (p === '/api/auth/device/token' && req.method === 'POST') {
+      const body = JSON.parse((await readBody(req)) || '{}')
+      const clientId = String(body.client_id || '').trim()
+      const deviceCode = String(body.device_code || '').trim()
+      if (!clientId || !deviceCode) {
+        json(res, 400, { error: 'invalid_request', error_description: '缺少 client_id 或 device_code' })
+        return
+      }
+      const form = new URLSearchParams({
+        client_id: clientId,
+        device_code: deviceCode,
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      }).toString()
+      const r = await requestUpstream({
+        method: 'POST',
+        url: 'https://github.com/login/oauth/access_token',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/json',
+          'user-agent': 'GitHub Mobile',
+        },
+        body: form,
+      })
+      res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(r.body)
+      return
+    }
+
     if (p === '/api/config') {
       const clientToken = (req.headers['x-gh-token'] || '').toString().trim()
       json(res, 200, {
@@ -432,7 +484,7 @@ const server = http.createServer(async (req, res) => {
         defaultRepo: DEFAULT_REPO,
         host: hostState,
         native: false,
-        version: '1.6.2',
+        version: '7.0.0',
         proxy: Boolean(PROXY),
       })
       return

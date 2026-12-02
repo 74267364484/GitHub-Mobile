@@ -153,6 +153,9 @@ class MainActivity : ComponentActivity() {
         }
         webView.loadUrl(APP_URL)
         handleDeepLinkIntent(intent)
+        if (FeatureFlags.isEnabled(this, FeatureFlags.FLOATING) && android.provider.Settings.canDrawOverlays(this)) {
+            FloatingControlService.start(this)
+        }
 
         onBackPressedDispatcher.addCallback(this) { handleBack() }
     }
@@ -268,7 +271,7 @@ class MainActivity : ComponentActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             loadsImagesAutomatically = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = userAgentString + " GitHub Mobile/1.6.2 Android"
+            userAgentString = userAgentString + " GitHub Mobile/7.0.0 Android"
         }
 
         val assetLoader = WebViewAssetLoader.Builder()

@@ -18,6 +18,13 @@ export interface NativeBridge {
   getDownloadDir?(): string
   chooseDownloadDir?(id: string): void
   setTheme?(theme: string): void
+  getFeatures?(): string
+  setFeature?(key: string, enabled: boolean): string
+  setAccelSegments?(value: number): string
+  requestOverlayPermission?(): void
+  requestIgnoreBatteryOptimizations?(): void
+  deviceCode?(id: string, clientId: string, scope: string): void
+  deviceToken?(id: string, clientId: string, deviceCode: string): void
 }
 
 declare global {
@@ -172,4 +179,70 @@ export function nativeOpenWebSheet(url: string): void {
 export function nativeOpenLinkSettings(): void {
   if (!isNative()) return
   window.OctoDeck?.openLinkSettings?.()
+}
+
+export interface NativeFeatures {
+  accel_download: boolean
+  background_keepalive: boolean
+  link_takeover: boolean
+  floating_window: boolean
+  segments: number
+  overlayGranted: boolean
+  ignoringBatteryOptimizations: boolean
+}
+
+export function nativeFeatures(): NativeFeatures | null {
+  if (!isNative()) return null
+  try {
+    return JSON.parse(window.OctoDeck!.getFeatures?.() || 'null') as NativeFeatures
+  } catch {
+    return null
+  }
+}
+
+export function nativeSetFeature(key: string, enabled: boolean): { ok: boolean; features?: NativeFeatures; message?: string } {
+  try {
+    return JSON.parse(window.OctoDeck?.setFeature?.(key, enabled) || '{"ok":false}')
+  } catch {
+    return { ok: false }
+  }
+}
+
+export function nativeSetAccelSegments(value: number): void {
+  window.OctoDeck?.setAccelSegments?.(value)
+}
+
+export function nativeRequestOverlayPermission(): void {
+  window.OctoDeck?.requestOverlayPermission?.()
+}
+
+export function nativeRequestIgnoreBatteryOptimizations(): void {
+  window.OctoDeck?.requestIgnoreBatteryOptimizations?.()
+}
+
+export interface DeviceCodeResponse {
+  device_code: string
+  user_code: string
+  verification_uri: string
+  expires_in: number
+  interval: number
+  error?: string
+  error_description?: string
+}
+
+export interface DeviceTokenResponse {
+  access_token?: string
+  token_type?: string
+  scope?: string
+  error?: string
+  error_description?: string
+  interval?: number
+}
+
+export function nativeDeviceCode(clientId: string, scope: string): Promise<DeviceCodeResponse> {
+  return callAsync<DeviceCodeResponse>((id) => window.OctoDeck!.deviceCode!(id, clientId, scope), 30000)
+}
+
+export function nativeDeviceToken(clientId: string, deviceCode: string): Promise<DeviceTokenResponse> {
+  return callAsync<DeviceTokenResponse>((id) => window.OctoDeck!.deviceToken!(id, clientId, deviceCode), 30000)
 }

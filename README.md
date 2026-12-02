@@ -4,11 +4,12 @@
 
 > 本项目为独立第三方客户端，与 GitHub, Inc. 无隶属关系。GitHub、Octocat 为其商标，项目名称仅用于说明兼容目标，不代表官方应用。
 
-![Android](https://img.shields.io/badge/Android-8.0%2B-1F883D) ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-A97BFF) ![React](https://img.shields.io/badge/React-18-0969DA) ![License](https://img.shields.io/badge/License-MIT-0969DA) ![APK](https://img.shields.io/badge/APK-1.6.2-black)
+![Android](https://img.shields.io/badge/Android-8.0%2B-1F883D) ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-A97BFF) ![React](https://img.shields.io/badge/React-18-0969DA) ![License](https://img.shields.io/badge/License-MIT-0969DA) ![APK](https://img.shields.io/badge/APK-7.0.0-black)
 
 ## 功能亮点
 
 - **无需登录即可浏览**：启动直接进入公开内容，仓库、代码、Issues、Pull Requests、Actions、Releases、用户主页、搜索全部可用。
+- **GitHub 账号登录**：OAuth Device Flow，在 GitHub 官方页面完成邮箱/密码/两步验证；保留 Token 登录作为高级选项。
 - **完整的仓库操作**（登录后）：新建仓库，创建、编辑、上传、删除文件，新建议题与 PR，合并 PR，发布 Release，修改仓库设置、可见性与归档状态。
 - **Actions 全流程**：从模板新建工作流、查看运行详情与每一步状态、重新运行、取消运行、下载日志。
 - **Releases 优先展示**：下载区置于发行说明之前，资源与源码包一键下载，下载位置可记忆、随时更换。
@@ -16,7 +17,9 @@
 - **GitHub 深链接管**：在其他应用中打开 `github.com` / `gist.github.com` 链接可直接进入对应页面，也可从浏览器通过分享发送到本应用。
 - **第三方 OAuth 授权**：为其他平台绑定 GitHub 账号时，授权页在应用内打开，回调结果可复制或交回原应用，不保存任何 `client_secret`。
 - **真实下载**：源码 ZIP/TAR.GZ、单个文件、Release 附件、PR diff/patch、Actions 日志均通过 GitHub API 实际传输。
-- **后台下载不中断**：开始下载后可切到其他应用或锁屏，传输继续进行并在通知栏显示状态。
+- **后台下载不中断**：前台服务 + 通知进度 + WakeLock/Wi-Fi Lock + 分段重试；开始下载后可切到其他应用或锁屏。
+- **令牌加速下载**：登录后对支持 Range 的下载启用多连接分段传输，可配置并发段数；不支持时自动回退。
+- **悬浮控制台**：可拖动悬浮窗集中开关令牌加速、后台保活、链接接管与悬浮窗自身。
 
 ## 截图
 
@@ -30,27 +33,27 @@
 
 ## 下载与安装
 
-- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-1.6.2.apk`
+- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.0.0.apk`
 - 系统要求：Android 8.0（API 26）及以上
 - 大小：4,015,373 字节（约 3.8 MB）
 - SHA-256：`944895845c0d88128da1313eb1ff11640dc2d6df3ca223f57d937d89e2a843f9`
-- 安装包使用固定的调试签名。**从 1.6.1 或更早版本升级到 1.6.2 需要先卸载旧版**：旧版使用了临时签名，无法覆盖安装；卸载会清除本机登录 Token 与下载目录设置，需要重新登录。自 1.6.2 起签名固定，后续版本可直接覆盖升级。
+- 安装包使用固定的调试签名。**从 1.6.1 或更早版本升级到 7.0.0 需要先卸载旧版**：旧版使用了临时签名，无法覆盖安装；卸载会清除本机登录 Token 与下载目录设置，需要重新登录。自 7.0.0 起签名固定，后续版本可直接覆盖升级。
 
 ### 签名与升级
 
 | 版本 | 签名证书 SHA-256 |
 |---|---|
-| 1.6.2 及以后 | `453D036D43825D2BB99F17054DE7E795503CA561E1DF8CC2FE7FFFCCFE32B67B` |
+| 7.0.0 及以后 | `453D036D43825D2BB99F17054DE7E795503CA561E1DF8CC2FE7FFFCCFE32B67B` |
 | 1.6.1 | `2D6AEE7E36A8198CC6380828E49E6C603BCC7DA53D57BE4E78AE90A28FC2A27D` |
 | 1.6.0 | `ED3875084E3D8251B0EFEF3F1F05016AD4FE95CC0C5A4BC41EBAE37DBF28C1E5` |
 
-1.6.0 与 1.6.1 使用了不同的临时调试签名，因此不能与 1.6.2 互相覆盖安装。旧私钥已不存在，无法补签；首次升级到 1.6.2 必须卸载旧版。若卸载后仍提示签名冲突，请检查应用分身、工作资料、第二空间或另一个系统用户中是否还留有同包名副本。
+1.6.0 与 1.6.1 使用了不同的临时调试签名，因此不能与 7.0.0 互相覆盖安装。旧私钥已不存在，无法补签；首次升级到 7.0.0 必须卸载旧版。若卸载后仍提示签名冲突，请检查应用分身、工作资料、第二空间或另一个系统用户中是否还留有同包名副本。
 
 ## 使用方式
 
 1. 首次启动直接进入「公开浏览」，无需账号即可查看公开仓库与搜索。
 2. 需要访问私有仓库、通知、个人主页或执行写操作时，进入「设置 → GitHub 连接」登录。
-3. 登录使用 GitHub Personal Access Token，不接触账号密码。Token 保存在 Android Keystore（AES-256-GCM）中，退出登录即清除。
+3. 推荐使用“GitHub 账号登录”（OAuth Device Flow）：需要你自己的 OAuth App Client ID 并启用 Device Flow；密码只在 GitHub 官方页面输入。也可在高级选项中使用 Personal Access Token。授权令牌保存在 Android Keystore（AES-256-GCM）中，退出登录即清除。
 4. 建议为 Token 勾选以下权限：
 
 | 权限 | 用途 |
@@ -172,7 +175,7 @@ OCTODECK_ALLOW_SERVER_TOKEN=1 node server/index.mjs
 
 ```bash
 ./scripts/build-apk.sh
-# 产物：GitHubMobile-1.6.2.apk（debug 签名，可直接安装）
+# 产物：GitHubMobile-7.0.0.apk（debug 签名，可直接安装）
 ```
 
 JDK / SDK 不在默认路径时：
@@ -197,7 +200,7 @@ OCTODECK_JAVA_HOME=/path/to/jdk17 ANDROID_HOME=/path/to/android-sdk ./scripts/bu
 
 - **匿名限流**：未登录时使用 GitHub 匿名 API，约 60 次/小时/IP；超限会提示登录。
 - **旧版 WebView**：Android 11 自带的 WebView 83 不支持 flex gap，间距会略紧凑；更新 WebView 后正常。
-- **浏览器深链**：在浏览器地址栏直接输入网址无法被第三方应用拦截，这是 Android 的系统限制；可将链接分享到本应用，或在系统设置中将 GitHub 链接的默认打开方式设为 GitHub Mobile。
+- **浏览器深链**：Android 无法强制拦截浏览器地址栏中未验证 App Links 的 `github.com` 网址；可将链接分享到本应用、设为默认打开，或使用 `githubmobile://open?url=`。
 - **高级仓库设置**：访问控制、Webhooks、Pages 等仍通过应用内 GitHub 网页视图完成。
 - **Actions 日志**：超过 GitHub 保留期限后接口返回 404，下载托盘会显示具体原因。
 - **Host IP**：GitHub 边缘节点会变化，连接失败时测速或切回官方直连。

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { useApp } from '../state/AppState'
 import { Octicon } from '../components/Octicon'
@@ -6,6 +6,16 @@ import { HostDialog } from '../components/HostCard'
 import { Button, Spinner } from '../components/ui'
 import { hostSummary } from '../lib/hosts'
 import { openGithubPage } from '../lib/deeplink'
+import { copyText } from '../lib/clipboard'
+import {
+  DEVICE_CLIENT_ID_KEY,
+  deviceLoginHelpUrl,
+  getDeviceClientId,
+  requestDeviceCode,
+  requestDeviceToken,
+  setDeviceClientId,
+} from '../lib/deviceAuth'
+import type { DeviceCodeResponse } from '../lib/native'
 
 export function AuthLoading() {
   return (
@@ -21,13 +31,26 @@ export function AuthLoading() {
 }
 
 export function AuthPage() {
-  const { connectToken, enterDemo, fatal, host, theme, setTheme, reload } = useApp()
+  const { connectToken, enterDemo, fatal, host, theme, setTheme, reload, showToast } = useApp()
   const [token, setToken] = useState('')
   const [show, setShow] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [demoLoading, setDemoLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hostOpen, setHostOpen] = useState(false)
+
+  const [clientId, setClientId] = useState(getDeviceClientId())
+  const [device, setDevice] = useState<DeviceCodeResponse | null>(null)
+  const [deviceBusy, setDeviceBusy] = useState(false)
+  const [deviceError, setDeviceError] = useState<string | null>(null)
+  const [showToken, setShowToken] = useState(false)
+  const timer = useRef<number | null>(null)
+  const cancelled = useRef(false)
+
+  useEffect(() => () => {
+    cancelled.current = true
+    if (timer.current) window.clearTimeout(timer.current)
+  }, [])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -53,6 +76,81 @@ export function AuthPage() {
       setError(e instanceof Error ? e.message : '演示加载失败')
       setDemoLoading(false)
     }
+  }
+
+  const stopPolling = () => {
+    cancelled.current = true
+    if (timer.current) window.clearTimeout(timer.current)
+    timer.current = null
+  }
+
+  const poll = async (code: DeviceCodeResponse, interval: number) => {
+    if (cancelled.current) return
+    try {
+      const result = await requestDeviceToken(clientId, code.device_code)
+      if (cancelled.current) return
+      if (result.access_token) {
+        stopPolling()
+        setDevice(null)
+        setDeviceBusy(false)
+        await connectToken(result.access_token)
+        return
+      }
+      if (result.error === 'authorization_pending') {
+        timer.current = window.setTimeout(() => poll(code, interval), interval * 1000)
+        return
+      }
+      if (result.error === 'slow_down') {
+        const next = (result.interval || interval + 5)
+        timer.current = window.setTimeout(() => poll(code, next), next * 1000)
+        return
+      }
+      if (result.error === 'expired_token' || result.error === 'access_denied') {
+        setDeviceError(result.error_description || '授权已过期或被拒绝，请重新发起。')
+        setDevice(null)
+        setDeviceBusy(false)
+        return
+      }
+      if (result.error) {
+        setDeviceError(result.error_description || result.error)
+        setDevice(null)
+        setDeviceBusy(false)
+        return
+      }
+      timer.current = window.setTimeout(() => poll(code, interval), interval * 1000)
+    } catch (e) {
+      if (cancelled.current) return
+      setDeviceError(e instanceof Error ? e.message : '设备授权轮询失败')
+      setDeviceBusy(false)
+      setDevice(null)
+    }
+  }
+
+  const startDeviceLogin = async () => {
+    const id = clientId.trim()
+    if (!id) {
+      setDeviceError('请先填写你的 GitHub OAuth App Client ID，并启用 Device Flow。')
+      return
+    }
+    setDeviceClientId(id)
+    setDeviceError(null)
+    setDeviceBusy(true)
+    cancelled.current = false
+    try {
+      const code = await requestDeviceCode(id)
+      setDevice(code)
+      openGithubPage(code.verification_uri || 'https://github.com/login/device')
+      void poll(code, Math.max(5, code.interval || 5))
+    } catch (e) {
+      setDeviceError(e instanceof Error ? e.message : '无法发起 GitHub 账号登录')
+      setDeviceBusy(false)
+    }
+  }
+
+  const cancelDevice = () => {
+    stopPolling()
+    setDevice(null)
+    setDeviceBusy(false)
   }
 
   return (
@@ -81,7 +179,7 @@ export function AuthPage() {
           <div className="auth-logo"><Octicon name="mark-github" size={48} /></div>
           <h1>登录到 GitHub Mobile</h1>
           <p className="auth-sub">
-            使用 GitHub 个人访问令牌（Token）登录。登录状态保存在本机，下次启动自动恢复；登录后可查看并下载你的私有仓库。
+            推荐使用 GitHub 账号登录：在 GitHub 官方页面输入邮箱/用户名、密码与两步验证，应用只接收授权令牌，不接触密码。
           </p>
 
           {fatal && (
@@ -92,40 +190,51 @@ export function AuthPage() {
             </div>
           )}
 
-          <form onSubmit={submit} className="auth-form">
-            <label htmlFor="auth-token">GitHub 令牌（Token）</label>
-            <div className="auth-token-wrap">
-              <Octicon name="key" size={16} className="auth-token-icon" />
-              <input
-                id="auth-token"
-                type={show ? 'text' : 'password'}
-                placeholder="ghp_… / github_pat_…"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                disabled={submitting}
-              />
-              <button
-                type="button"
-                className="auth-eye"
-                onClick={() => setShow((v) => !v)}
-                aria-label={show ? '隐藏 Token' : '显示 Token'}
-              >
-                <Octicon name={show ? 'eye-closed' : 'eye'} size={16} />
-              </button>
+          <div className="auth-device card">
+            <div className="auth-device-head">
+              <strong><Octicon name="shield-check" size={16} /> GitHub 账号登录（邮箱 / 两步验证）</strong>
+              <span>OAuth Device Flow · 不需要 client_secret</span>
             </div>
-            {error && <div className="form-error">{error}</div>}
-            <Button type="submit" variant="primary" className="auth-submit" disabled={submitting || !token.trim()}>
-              {submitting ? <><Spinner size={14} /> 正在登录…</> : '登录'}
-            </Button>
-          </form>
 
-          <div className="auth-help">
-            <button className="auth-help-link" onClick={() => openGithubPage('https://github.com/settings/tokens')}>
-              在应用内创建个人访问令牌 <Octicon name="arrow-right" size={12} />
-            </button>
-            <span>需要 <code>repo</code>、<code>read:user</code> 权限；读取 Actions 加 <code>workflow</code>，通知加 <code>notifications</code></span>
+            {!device && (
+              <>
+                <label className="settings-label" htmlFor="device-client-id">OAuth App Client ID</label>
+                <input
+                  id="device-client-id"
+                  className="form-input"
+                  placeholder="例如 Ov23li… 或 Iv1.…"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={deviceBusy}
+                />
+                <p className="form-hint">
+                  首次使用请创建一个 GitHub OAuth App，启用 Device Flow，并把 Client ID 填在这里。
+                  <button className="auth-help-link inline" onClick={() => openGithubPage(deviceLoginHelpUrl())}>创建 OAuth App</button>
+                </p>
+                {deviceError && <div className="form-error">{deviceError}</div>}
+                <Button variant="primary" className="auth-submit" onClick={startDeviceLogin} disabled={deviceBusy || !clientId.trim()}>
+                  {deviceBusy ? <><Spinner size={14} /> 正在发起授权…</> : <><Octicon name="mark-github" size={16} /> 使用 GitHub 账号登录</>}
+                </Button>
+              </>
+            )}
+
+            {device && (
+              <div className="auth-device-code">
+                <p>在打开的 GitHub 页面中输入以下设备码：</p>
+                <div className="auth-device-usercode">
+                  <code>{device.user_code}</code>
+                  <Button size="sm" icon="copy" onClick={async () => { await copyText(device.user_code); showToast('设备码已复制', 'success') }}>复制</Button>
+                </div>
+                <div className="auth-device-actions">
+                  <Button size="sm" onClick={() => openGithubPage(device.verification_uri)}>重新打开授权页</Button>
+                  <Button size="sm" variant="danger" onClick={cancelDevice}>取消</Button>
+                </div>
+                <p className="form-hint"><Spinner size={12} /> 等待你在 GitHub 页面完成邮箱/密码/两步验证…</p>
+                {deviceError && <div className="form-error">{deviceError}</div>}
+              </div>
+            )}
           </div>
 
           <div className="auth-divider"><span>或</span></div>
@@ -133,6 +242,41 @@ export function AuthPage() {
           <Button className="auth-demo" onClick={demo} disabled={demoLoading}>
             {demoLoading ? <><Spinner size={14} /> 正在进入演示…</> : <><Octicon name="telescope" size={16} /> 浏览演示（公开数据）</>}
           </Button>
+
+          <button className="auth-help-link auth-token-toggle" onClick={() => setShowToken((v) => !v)}>
+            {showToken ? '收起令牌登录' : '高级：使用个人访问令牌（Token）登录'} <Octicon name={showToken ? 'arrow-up' : 'arrow-down'} size={12} />
+          </button>
+
+          {showToken && (
+            <form onSubmit={submit} className="auth-form">
+              <label htmlFor="auth-token">GitHub 令牌（Token）</label>
+              <div className="auth-token-wrap">
+                <Octicon name="key" size={16} className="auth-token-icon" />
+                <input
+                  id="auth-token"
+                  type={show ? 'text' : 'password'}
+                  placeholder="ghp_… / github_pat_…"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={submitting}
+                />
+                <button
+                  type="button"
+                  className="auth-eye"
+                  onClick={() => setShow((v) => !v)}
+                  aria-label={show ? '隐藏 Token' : '显示 Token'}
+                >
+                  <Octicon name={show ? 'eye-closed' : 'eye'} size={16} />
+                </button>
+              </div>
+              {error && <div className="form-error">{error}</div>}
+              <Button type="submit" variant="primary" className="auth-submit" disabled={submitting || !token.trim()}>
+                {submitting ? <><Spinner size={14} /> 正在登录…</> : '登录'}
+              </Button>
+            </form>
+          )}
 
           <div className="auth-host">
             <div className="auth-host-main">
@@ -146,14 +290,14 @@ export function AuthPage() {
           </div>
 
           <div className="auth-security">
-            <span><Octicon name="shield-check" size={14} /> Token 只保存在本机</span>
-            <span><Octicon name="lock" size={14} /> Android 版使用 Keystore 加密</span>
-            <span><Octicon name="info" size={14} /> GitHub API 不支持账号密码登录</span>
+            <span><Octicon name="shield-check" size={14} /> 密码只在 GitHub 官方页面输入</span>
+            <span><Octicon name="lock" size={14} /> 授权令牌保存在本机 Keystore</span>
+            <span><Octicon name="info" size={14} /> 第三方客户端不能直接调用 GitHub 密码 API</span>
           </div>
         </div>
 
         <div className="auth-foot">
-          <span>GitHub Mobile v1.6.2</span>
+          <span>GitHub Mobile v7.0.0</span>
           <span>·</span>
           <span>与 GitHub, Inc. 无隶属关系</span>
         </div>

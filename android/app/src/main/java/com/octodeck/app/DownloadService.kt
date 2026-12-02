@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -30,10 +31,12 @@ import androidx.core.content.ContextCompat
 class DownloadService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        instance = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -49,7 +52,8 @@ class DownloadService : Service() {
             }
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
             acquireWakeLock()
-            START_NOT_STICKY
+            acquireWifiLock()
+            START_STICKY
         } catch (_: Exception) {
             // If the system refuses the foreground promotion, do not leave a
             // half-started service behind. The transfer can still finish while
@@ -63,6 +67,8 @@ class DownloadService : Service() {
 
     override fun onDestroy() {
         releaseWakeLock()
+        releaseWifiLock()
+        instance = null
         markServiceStopped()
         try {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -72,6 +78,7 @@ class DownloadService : Service() {
     }
 
     private fun acquireWakeLock() {
+        if (!FeatureFlags.isEnabled(this, FeatureFlags.KEEPALIVE)) return
         if (wakeLock?.isHeld == true) return
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -91,7 +98,29 @@ class DownloadService : Service() {
         wakeLock = null
     }
 
-    private fun buildNotification(): Notification {
+    private fun acquireWifiLock() {
+        if (!FeatureFlags.isEnabled(this, FeatureFlags.KEEPALIVE)) return
+        if (wifiLock?.isHeld == true) return
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "GitHubMobile:download").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWifiLock() {
+        try {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        } catch (_: Exception) {
+        }
+        wifiLock = null
+    }
+
+    private fun buildNotification(text: String = "正在下载，离开应用也会继续"): Notification {
         val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(
             this,
@@ -102,7 +131,7 @@ class DownloadService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_download)
             .setContentTitle("GitHub Mobile")
-            .setContentText("正在下载，离开应用也会继续")
+            .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pending)
@@ -135,6 +164,26 @@ class DownloadService : Service() {
         private val lock = Any()
         private var active = 0
         private var serviceUp = false
+        @Volatile private var instance: DownloadService? = null
+        @Volatile private var lastUpdate = 0L
+
+        fun updateProgress(context: Context, received: Long, total: Long) {
+            val service = instance ?: return
+            val now = System.currentTimeMillis()
+            if (now - lastUpdate < 500) return
+            lastUpdate = now
+            val text = if (total > 0) {
+                val percent = (received * 100 / total).coerceIn(0, 100)
+                "正在下载 $percent% · 离开应用也会继续"
+            } else {
+                "正在下载 ${received / 1024} KB · 离开应用也会继续"
+            }
+            try {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                manager.notify(NOTIFICATION_ID, service.buildNotification(text))
+            } catch (_: Exception) {
+            }
+        }
 
         /**
          * Marks one download as active. The service is started only while the

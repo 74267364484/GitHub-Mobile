@@ -10,16 +10,22 @@ import {
   HOST_LABELS, HOSTNAMES, effectiveHosts, hostSummary, mappingById,
 } from '../lib/hosts'
 import { invalidateCache, loadDemoData, refreshDemo } from '../lib/api'
-import { isNative, nativeChooseDownloadDir, nativeDownloadDir, nativeOpenLinkSettings, type DownloadDirInfo } from '../lib/native'
+import {
+  isNative, nativeChooseDownloadDir, nativeDownloadDir, nativeOpenLinkSettings,
+  nativeFeatures, nativeSetFeature, nativeSetAccelSegments, nativeRequestOverlayPermission,
+  nativeRequestIgnoreBatteryOptimizations, type DownloadDirInfo, type NativeFeatures,
+} from '../lib/native'
 import { dispatchOpenUrl, openGithubPage } from '../lib/deeplink'
 import { copyText } from '../lib/clipboard'
 import { compact } from '../lib/format'
+import { getDeviceClientId, setDeviceClientId, deviceLoginHelpUrl } from '../lib/deviceAuth'
 import type { SnapshotData } from '../types'
 
-type Section = 'account' | 'host' | 'links' | 'appearance' | 'data' | 'about'
+type Section = 'account' | 'features' | 'host' | 'links' | 'appearance' | 'data' | 'about'
 
 const SECTIONS: { id: Section; label: string; icon: any }[] = [
   { id: 'account', label: '账户', icon: 'person' },
+  { id: 'features', label: '下载与悬浮窗', icon: 'rocket' },
   { id: 'host', label: 'Host 映射', icon: 'server' },
   { id: 'links', label: '链接与授权', icon: 'link' },
   { id: 'appearance', label: '外观', icon: 'sun' },
@@ -40,6 +46,8 @@ export function AppSettingsPage() {
   const [snapshotMeta, setSnapshotMeta] = useState<SnapshotData | null>(null)
   const [downloadDir, setDownloadDir] = useState<DownloadDirInfo | null>(() => nativeDownloadDir())
   const [linkTest, setLinkTest] = useState('https://github.com/sindresorhus/awesome')
+  const [features, setFeatures] = useState<NativeFeatures | null>(() => nativeFeatures())
+  const [deviceClientId, setDeviceClientIdState] = useState(getDeviceClientId())
   useDocumentTitle('设置')
 
   useEffect(() => {
@@ -68,11 +76,23 @@ export function AppSettingsPage() {
     setError(null)
   }
 
+  const refreshFeatures = () => setFeatures(nativeFeatures())
+
+  const toggleFeature = (key: keyof NativeFeatures, value: boolean) => {
+    const result = nativeSetFeature(key, value)
+    if (result.features) setFeatures(result.features)
+    else refreshFeatures()
+    if (!result.ok && result.message) showToast(result.message, 'error')
+    if (key === 'floating_window' && value && !result.features?.overlayGranted) {
+      showToast('请先授予悬浮窗权限，然后重新打开开关', 'info')
+    }
+  }
+
   return (
     <div className="settings-page app-settings">
       <div className="page-heading">
         <h1>设置</h1>
-        <span className="page-heading-sub">GitHub Mobile v1.6.2</span>
+        <span className="page-heading-sub">GitHub Mobile v7.0.0</span>
       </div>
 
       <div className="settings-layout">
@@ -153,12 +173,110 @@ export function AppSettingsPage() {
               </div>
 
               <div className="settings-card card">
+                <div className="settings-card-head">
+                  <h3>GitHub 账号登录（OAuth Device Flow）</h3>
+                  <p>用于登录页的“使用 GitHub 账号登录”。需要你自己的 OAuth App Client ID，并启用 Device Flow。</p>
+                </div>
+                <div className="token-row">
+                  <input
+                    className="form-input"
+                    placeholder="OAuth App Client ID"
+                    value={deviceClientId}
+                    onChange={(e) => setDeviceClientIdState(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => { setDeviceClientId(deviceClientId); showToast('Client ID 已保存', 'success') }}
+                  >
+                    保存
+                  </Button>
+                </div>
+                <p className="form-hint">
+                  回调/设备授权不需要 client_secret。
+                  <button className="auth-help-link inline" onClick={() => openGithubPage(deviceLoginHelpUrl())}>创建 OAuth App</button>
+                </p>
+              </div>
+
+              <div className="settings-card card">
                 <div className="settings-card-head"><h3>安全建议</h3></div>
                 <ul className="settings-list">
                   <li>为 GitHub Mobile 单独创建一个最小权限的 fine-grained token。</li>
                   <li>不要把令牌提交到 Git 仓库或截图分享；泄露后立即在 GitHub 撤销。</li>
                   <li>Android 原生版使用 OkHttp + Keystore 加密存储；浏览器预览版使用 localStorage。</li>
                   <li>本应用不向 GitHub 以外的域名发送令牌。</li>
+                </ul>
+              </div>
+            </>
+          )}
+
+          {section === 'features' && (
+            <>
+              <div className="settings-card card">
+                <div className="settings-card-head">
+                  <h3>令牌加速下载</h3>
+                  <p>登录后使用 GitHub 令牌发起多连接 Range 分段下载；服务器不支持分段时自动回退单连接。</p>
+                </div>
+                {isNative() && features ? (
+                  <>
+                    <div className="data-row">
+                      <span className="data-label"><Octicon name="rocket" size={14} /> 启用令牌加速</span>
+                      <Toggle checked={features.accel_download} onChange={(v) => toggleFeature('accel_download', v)} label="令牌加速下载" />
+                    </div>
+                    <div className="data-row">
+                      <span className="data-label">并发分段数</span>
+                      <select
+                        className="form-input"
+                        value={features.segments}
+                        onChange={(e) => { nativeSetAccelSegments(Number(e.target.value)); refreshFeatures() }}
+                      >
+                        {[1, 2, 4, 6, 8].map((n) => <option key={n} value={n}>{n} 段</option>)}
+                      </select>
+                    </div>
+                    <div className="data-row">
+                      <span className="data-label"><Octicon name="device-desktop" size={14} /> 后台下载保活</span>
+                      <Toggle checked={features.background_keepalive} onChange={(v) => toggleFeature('background_keepalive', v)} label="后台下载保活" />
+                    </div>
+                    <div className="data-row">
+                      <span className="data-label"><Octicon name="link" size={14} /> GitHub 链接接管</span>
+                      <Toggle checked={features.link_takeover} onChange={(v) => toggleFeature('link_takeover', v)} label="GitHub 链接接管" />
+                    </div>
+                    <div className="data-row">
+                      <span className="data-label"><Octicon name="link" size={14} /> 悬浮控制台</span>
+                      <Toggle checked={features.floating_window} onChange={(v) => toggleFeature('floating_window', v)} label="悬浮控制台" />
+                    </div>
+                    <div className="settings-button-row">
+                      <Button size="sm" icon="gear" onClick={() => { nativeRequestOverlayPermission(); showToast('请在系统设置中允许悬浮窗，然后返回应用', 'info') }}>
+                        悬浮窗权限
+                      </Button>
+                      <Button size="sm" icon="shield-check" onClick={() => { nativeRequestIgnoreBatteryOptimizations(); refreshFeatures() }}>
+                        忽略电池优化
+                      </Button>
+                      <Button size="sm" icon="sync" onClick={refreshFeatures}>刷新状态</Button>
+                    </div>
+                    <p className="form-hint">
+                      保活状态：WakeLock/Wi-Fi Lock {features.background_keepalive ? '开启' : '关闭'}；
+                      电池优化 {features.ignoringBatteryOptimizations ? '已忽略' : '未忽略'}；
+                      悬浮窗权限 {features.overlayGranted ? '已授予' : '未授予'}。
+                    </p>
+                  </>
+                ) : (
+                  <p className="settings-paragraph">这些开关在 Android 原生版中可用。浏览器预览版不会调用原生悬浮窗与前台服务。</p>
+                )}
+              </div>
+
+              <div className="settings-card card">
+                <div className="settings-card-head">
+                  <h3>后台下载说明</h3>
+                  <p>参考网盘类应用的保活策略：前台服务 + 通知栏进度 + WakeLock + Wi-Fi Lock + 分段重试。</p>
+                </div>
+                <ul className="settings-list">
+                  <li>开始下载时立即启动前台服务，切后台、锁屏后继续传输。</li>
+                  <li>通知栏显示实时进度；Android 13+ 需要通知权限才能看到通知。</li>
+                  <li>厂商省电策略仍可能清理进程，建议允许后台运行并忽略电池优化。</li>
+                  <li>令牌加速只对支持 Range 的 GitHub 下载生效，不会修改系统网络设置。</li>
                 </ul>
               </div>
             </>
@@ -385,7 +503,7 @@ export function AppSettingsPage() {
               <div className="about-app-head">
                 <span className="about-app-logo"><Octicon name="mark-github" size={40} /></span>
                 <div>
-                  <h3>GitHub Mobile <span className="about-version">v1.6.2</span></h3>
+                  <h3>GitHub Mobile <span className="about-version">v7.0.0</span></h3>
                   <p>与 GitHub 网页同构的 Android 客户端，内置可切换的 Host 映射。</p>
                 </div>
               </div>

@@ -203,6 +203,10 @@ export function parseDeepLink(raw: string): DeepLinkAction {
       return target ? parseDeepLink(target) : { kind: 'invalid', message: '缺少 url 参数', raw: input }
     }
 
+    if (host === 'login' || host === 'account' || host === 'features') {
+      return route('/settings')
+    }
+
     if (host === 'gh') {
       const target = `https://github.com/${path}${rawQuery ? `?${rawQuery}` : ''}`
       return parseDeepLink(target)

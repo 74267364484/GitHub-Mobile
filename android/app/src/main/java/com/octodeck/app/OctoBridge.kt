@@ -14,6 +14,7 @@ import android.webkit.WebView
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Dns
+import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -87,7 +88,7 @@ class OctoBridge(
             put("defaultRepo", "")
             put("host", hostState.get().toJson())
             put("native", true)
-            put("version", "1.6.2")
+            put("version", "7.0.0")
             put("proxy", false)
         }.toString()
     }
@@ -122,6 +123,136 @@ class OctoBridge(
     @JavascriptInterface
     fun setTheme(theme: String) {
         onTheme(theme)
+    }
+
+    // ---------------- feature switches / floating window ----------------
+
+    @JavascriptInterface
+    fun getFeatures(): String = FeatureFlags.toJson(context)
+
+    @JavascriptInterface
+    fun setFeature(key: String, enabled: Boolean): String {
+        return try {
+            when (key) {
+                FeatureFlags.ACCEL, FeatureFlags.KEEPALIVE, FeatureFlags.LINKS -> FeatureFlags.set(context, key, enabled)
+                FeatureFlags.FLOATING -> setFloatingWindow(enabled)
+                else -> return JSONObject().put("ok", false).put("message", "未知开关").toString()
+            }
+            JSONObject().put("ok", true).put("features", JSONObject(FeatureFlags.toJson(context))).toString()
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("message", e.message ?: "设置失败").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun setAccelSegments(value: Int): String {
+        FeatureFlags.setSegments(context, value)
+        return JSONObject().put("ok", true).put("segments", FeatureFlags.segments(context)).toString()
+    }
+
+    @JavascriptInterface
+    fun setFloatingWindow(enabled: Boolean) {
+        if (enabled) {
+            if (!android.provider.Settings.canDrawOverlays(context)) {
+                requestOverlayPermission()
+                return
+            }
+            FeatureFlags.set(context, FeatureFlags.FLOATING, true)
+            FloatingControlService.start(context)
+        } else {
+            FeatureFlags.set(context, FeatureFlags.FLOATING, false)
+            FloatingControlService.stop(context)
+        }
+    }
+
+    @JavascriptInterface
+    fun requestOverlayPermission() {
+        try {
+            val intent = Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    @JavascriptInterface
+    fun requestIgnoreBatteryOptimizations() {
+        try {
+            val intent = Intent(
+                android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // ---------------- GitHub OAuth device flow (normal account login) ----------------
+
+    @JavascriptInterface
+    fun deviceCode(id: String, clientId: String, scope: String) {
+        io.execute {
+            try {
+                if (clientId.isBlank()) {
+                    reject(id, "请先在设置中填写 GitHub OAuth App Client ID")
+                    return@execute
+                }
+                val form = FormBody.Builder()
+                    .add("client_id", clientId.trim())
+                    .add("scope", scope.ifBlank { "repo read:user workflow notifications gist" })
+                    .build()
+                val req = Request.Builder()
+                    .url("https://github.com/login/device/code")
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "GitHub Mobile/7.0.0 Android")
+                    .post(form)
+                    .build()
+                client.newCall(req).execute().use { response ->
+                    val text = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        reject(id, "GitHub 设备授权失败（HTTP ${response.code}）")
+                        return@execute
+                    }
+                    resolve(id, text)
+                }
+            } catch (e: Exception) {
+                reject(id, e.message ?: "设备授权请求失败")
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun deviceToken(id: String, clientId: String, deviceCode: String) {
+        io.execute {
+            try {
+                val form = FormBody.Builder()
+                    .add("client_id", clientId.trim())
+                    .add("device_code", deviceCode)
+                    .add("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
+                    .build()
+                val req = Request.Builder()
+                    .url("https://github.com/login/oauth/access_token")
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "GitHub Mobile/7.0.0 Android")
+                    .post(form)
+                    .build()
+                client.newCall(req).execute().use { response ->
+                    val text = response.body?.string().orEmpty()
+                    resolve(id, text.ifBlank { JSONObject().put("error", "empty_response").toString() })
+                }
+            } catch (e: Exception) {
+                reject(id, e.message ?: "设备授权轮询失败")
+            }
+        }
     }
 
     @JavascriptInterface
@@ -190,7 +321,7 @@ class OctoBridge(
                     .url("https://api.github.com$path")
                     .header("Accept", "application/vnd.github+json")
                     .header("X-GitHub-Api-Version", "2022-11-28")
-                    .header("User-Agent", "GitHub Mobile/1.6.2 Android")
+                    .header("User-Agent", "GitHub Mobile/7.0.0 Android")
                 val token = secure.get()
                 if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
                 val reqBody = if (body.isBlank()) null else body.toRequestBody(jsonMedia)
@@ -244,7 +375,7 @@ class OctoBridge(
                 val req = Request.Builder()
                     .url("https://api.github.com/graphql")
                     .header("Authorization", "Bearer $token")
-                    .header("User-Agent", "GitHub Mobile/1.6.2 Android")
+                    .header("User-Agent", "GitHub Mobile/7.0.0 Android")
                     .header("Accept", "application/vnd.github+json")
                     .post(body.toRequestBody(jsonMedia))
                     .build()
@@ -363,7 +494,7 @@ class OctoBridge(
                 }
                 val req = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "GitHub Mobile/1.6.2 Android")
+                    .header("User-Agent", "GitHub Mobile/7.0.0 Android")
                     .header("Accept", "text/plain")
                     .build()
                 client.newCall(req).execute().use { response ->
@@ -563,17 +694,47 @@ class OctoBridge(
             var name = sanitizeName(rawName)
             val builder = Request.Builder()
                 .url(rawUrl)
-                .header("User-Agent", "GitHub Mobile/1.6.2 Android")
+                .header("User-Agent", "GitHub Mobile/7.0.0 Android")
                 .header("Accept", accept.ifBlank { "application/octet-stream" })
                 .header("Accept-Encoding", "identity")
                 .header("X-GitHub-Api-Version", "2022-11-28")
-            secure.get()?.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "Bearer $it") }
+            val token = secure.get()?.takeIf { it.isNotBlank() }
+            token?.let { builder.header("Authorization", "Bearer $it") }
 
             val downloadClient = client.newBuilder()
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .writeTimeout(0, TimeUnit.MILLISECONDS)
                 .callTimeout(0, TimeUnit.MILLISECONDS)
                 .build()
+
+            // Token acceleration: parallel Range segments when the server supports it.
+            if (token != null && FeatureFlags.isEnabled(context, FeatureFlags.ACCEL)) {
+                val base = builder.build()
+                val probe = SegmentedDownloader.probe(downloadClient, base)
+                if (probe != null) {
+                    val result = SegmentedDownloader.download(
+                        downloadClient,
+                        base,
+                        probe,
+                        FeatureFlags.segments(context),
+                        context.cacheDir,
+                        id,
+                    ) { received, total -> downloadProgress(id, received, total) }
+                    val dispositionName = filenameFromDisposition(result.probe.disposition)
+                    if (name.isBlank() || name == "download" || name.endsWith(".bin")) {
+                        if (dispositionName.isNotBlank()) name = dispositionName
+                    }
+                    if (name.isBlank() || name == "download") name = urlFilename(rawUrl) ?: "download"
+                    name = ensureExtension(name, result.probe.contentType)
+                    val saved = result.file.inputStream().use { input ->
+                        if (tree != null) saveToTree(tree, name, input) { received -> downloadProgress(id, received, result.total) }
+                        else saveToDownloads(name, input, result.total) { received -> downloadProgress(id, received, result.total) }
+                    }
+                    result.file.delete()
+                    downloadDone(id, saved, result.total)
+                    return
+                }
+            }
 
             downloadClient.newCall(builder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
@@ -771,6 +932,9 @@ class OctoBridge(
             .put("received", received)
             .put("total", if (total > 0) total else JSONObject.NULL)
         emitDownload(id, payload.toString())
+        if (FeatureFlags.isEnabled(context, FeatureFlags.KEEPALIVE)) {
+            DownloadService.updateProgress(context, received, total)
+        }
     }
 
     private fun downloadDone(id: String, path: String, total: Long) {

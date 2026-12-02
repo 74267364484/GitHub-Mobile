@@ -2936,3 +2936,14 @@ button.starter-card { background: transparent; font: inherit; text-align: left; 
 .auth-help-link { font-weight: 600; justify-content: center; }
 .about-report-btn { color: var(--fg-muted); }
 .about-report-btn:hover { color: var(--accent-fg); }
+
+/* V7 device-flow login */
+.auth-device { margin: 14px 0; padding: 14px; border: 1px solid var(--border-default, #d0d7de); border-radius: 10px; background: var(--bg-subtle, #f6f8fa); }
+.auth-device-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.auth-device-head strong { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.auth-device-head span { font-size: 12px; color: var(--fg-muted, #656d76); }
+.auth-device-usercode { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+.auth-device-usercode code { font-size: 22px; letter-spacing: 2px; font-weight: 700; padding: 8px 12px; border-radius: 8px; background: var(--bg-default, #fff); border: 1px dashed var(--border-default, #d0d7de); }
+.auth-device-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.auth-token-toggle { margin-top: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.auth-help-link.inline { margin-left: 6px; }

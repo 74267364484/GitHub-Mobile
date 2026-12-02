@@ -1,0 +1,45 @@
+package com.octodeck.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SegmentedDownloaderTest {
+
+    @Test
+    fun parsesContentRangeTotal() {
+        assertEquals(1234L, SegmentedDownloader.parseContentRange("bytes 0-0/1234"))
+        assertEquals(1L, SegmentedDownloader.parseContentRange("bytes 0-0/1"))
+        assertNull(SegmentedDownloader.parseContentRange("bytes 0-0/*"))
+        assertNull(SegmentedDownloader.parseContentRange(null))
+        assertNull(SegmentedDownloader.parseContentRange("invalid"))
+    }
+
+    @Test
+    fun planCoversWholeFileWithoutGaps() {
+        val total = 10_000_000L
+        val plan = SegmentedDownloader.plan(total, 4)
+        assertTrue(plan.isNotEmpty())
+        assertEquals(0L, plan.first().start)
+        assertEquals(total - 1, plan.last().end)
+        for (i in 1 until plan.size) {
+            assertEquals(plan[i - 1].end + 1, plan[i].start)
+        }
+        assertEquals(total, plan.sumOf { it.end - it.start + 1 })
+    }
+
+    @Test
+    fun planRespectsMinimumSegmentSize() {
+        val plan = SegmentedDownloader.plan(2_500_000L, 8)
+        assertTrue(plan.size <= 3)
+        assertTrue(plan.all { it.end >= it.start })
+    }
+
+    @Test
+    fun planHandlesSmallAndInvalidTotals() {
+        assertTrue(SegmentedDownloader.plan(0, 4).isEmpty())
+        assertEquals(1, SegmentedDownloader.plan(10, 8).size)
+        assertEquals(8, SegmentedDownloader.plan(100_000_000L, 8).size)
+    }
+}

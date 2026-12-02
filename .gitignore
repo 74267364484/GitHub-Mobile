@@ -16,3 +16,5 @@ snapshot/.cache/
 *.jks
 *.keystore
 !android/keystore/github-mobile-debug.keystore
+
+android/.kotlin/
