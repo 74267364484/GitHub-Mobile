@@ -33,10 +33,10 @@
 
 ## 下载与安装
 
-- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.0.0.apk`
+- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.0.0.apk`（V7 首个验证包）
 - 系统要求：Android 8.0（API 26）及以上
-- 大小：4,015,373 字节（约 3.8 MB）
-- SHA-256：`944895845c0d88128da1313eb1ff11640dc2d6df3ca223f57d937d89e2a843f9`
+- 大小：4,035,917 字节（约 3.8 MB）
+- SHA-256：`88164f9af7de8be11dc75746aa528f3e37036c38b9461d172020d5a883a41e51`
 - 安装包使用固定的调试签名。**从 1.6.1 或更早版本升级到 7.0.0 需要先卸载旧版**：旧版使用了临时签名，无法覆盖安装；卸载会清除本机登录 Token 与下载目录设置，需要重新登录。自 7.0.0 起签名固定，后续版本可直接覆盖升级。
 
 ### 签名与升级
