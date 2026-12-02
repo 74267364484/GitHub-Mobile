@@ -27,7 +27,12 @@ jobs:
           mkdir -p ../android/app/src/main/assets/www
           cp -a dist/. ../android/app/src/main/assets/www/
           cp src/data/hosts.json ../android/app/src/main/assets/hosts.json
-      - uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          SDKMANAGER="$(command -v sdkmanager || echo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager)"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - name: JVM tests and APK
         working-directory: android
@@ -46,7 +51,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          SDKMANAGER="$(command -v sdkmanager || echo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager)"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
       - uses: actions/download-artifact@v4
         with:
           name: GitHubMobile-7.0.0-apk
