@@ -131,7 +131,7 @@ class GitHubWebActivity : ComponentActivity() {
             displayZoomControls = false
             loadsImagesAutomatically = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = userAgentString + " GitHub Mobile/7.0.0 Android"
+            userAgentString = userAgentString + " GitHub Mobile/${BuildConfig.VERSION_NAME} Android"
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 

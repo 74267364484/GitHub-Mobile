@@ -1,6 +1,31 @@
-# V7.0.0 验证说明
+# V7 验证说明
 
-## 已实现
+## 7.0.1 改动（缺陷修复）
+
+- 下载引擎化：断点续传、任务持久化、事件重放、托盘取消；分段响应校验 `Content-Range`/ETag，越界或长度变化时整体重下并回退单连接。
+- 下载服务只在有活动任务时持有 WakeLock/Wi-Fi Lock；系统重启服务时无待续任务立即退出；Android 15 的 dataSync 6 小时限额触发 `onTimeout` 时暂停并保留已下载字节。
+- 链接接管开关生效：关闭后外部 `github.com` 链接交给系统浏览器；悬浮窗与设置页开关状态实时同步。
+- 多链接分享弹出选择框；裸链接不再误判 `mygithub.com/x`、`example.com/blog/github.com/x`。
+- 深链保留 query 参数，`?path=` 可直达文件。
+- 输错令牌不再注销已生效令牌；Device Flow 取消后重开不再双路轮询。
+- 并发段数不再被 OkHttp 每主机 5 连接限制截断；悬浮气泡不能拖出屏幕；Keystore 不可用时如实提示；原生 GraphQL 回传状态码。
+
+### 7.0.1 本地验证步骤
+
+1. `cd web && npm ci && npx tsc --noEmit && npm run build`
+2. `./scripts/build-apk.sh`
+3. 安装 `GitHubMobile-7.0.1.apk` 到模拟器或真机（与 7.0.0 同签名，可直接覆盖）。
+4. 设置 → 下载与悬浮窗：开启令牌加速、后台保活；并发段数选 8 段时实际并发应为 8（不再被截断到 5）。
+5. 下载一个大于 2MB 的 Release 附件：下载中按 Home / 锁屏，观察通知进度；完成后校验文件大小与 `sha256sum`。
+6. 下载过程中进入设置 → 账户，输错一个令牌并保存：原令牌仍然有效（未被注销）。
+7. 下载过程中执行 `adb shell am force-stop com.octodeck.app`，重新打开应用：任务从断点继续，而不是从 0 开始。
+8. 下载托盘点击「取消」：任务消失，缓存中的临时文件被清理（`adb shell run-as com.octodeck.app ls cache/ghm-dl` 为空）。
+9. 分享一段包含两个 GitHub 链接的文本到应用：弹出链接选择框，两个链接都能打开。
+10. 关闭「GitHub 链接接管」后执行 `adb shell am start -a android.intent.action.VIEW -d "https://github.com/sindresorhus/awesome"`：链接在浏览器打开，不再进入应用。
+11. 在悬浮窗切换「令牌加速」，回到设置页：开关状态已同步。
+12. `adb shell am start -a android.intent.action.VIEW -d "https://github.com/owner/repo?path=README.md" com.octodeck.app`：深链保留查询参数并打开对应文件。
+
+## 7.0.0 已实现
 
 - OAuth Device Flow 账号登录入口（需要用户自己的 OAuth App Client ID，启用 Device Flow）。
 - 令牌加速下载：多连接 Range 分段、临时文件校验、失败回退单连接。
@@ -8,18 +33,8 @@
 - 悬浮控制台：令牌加速 / 后台保活 / 链接接管 / 悬浮窗开关。
 - 深链增强：`githubmobile://login`、`githubmobile://features`、GitHub 登录/设备授权/Token 管理路径。
 
-## 本地验证步骤
-
-1. `cd web && npm ci && npx tsc --noEmit && npm run build`
-2. `./scripts/build-apk.sh`
-3. 安装 APK 到模拟器或真机。
-4. 设置 → 账户：填写 OAuth App Client ID，登录页使用“GitHub 账号登录”。
-5. 设置 → 下载与悬浮窗：开启令牌加速、后台保活、悬浮控制台。
-6. 下载一个大于 2MB 的 Release 附件，按 Home/锁屏，观察通知进度与文件完整性。
-7. 使用 `adb shell am start -a android.intent.action.VIEW -d "https://github.com/owner/repo" com.octodeck.app` 验证深链。
-
 ## 不能保证的部分
 
 - Android 不允许第三方应用强制接管浏览器地址栏中未验证 App Links 的 `github.com` 网址。可设为默认打开、分享链接或使用 `githubmobile://open?url=`。
 - GitHub 高级网页功能（部分组织/企业设置、Marketplace、Codespaces 等）仍通过受限应用内 WebView 兜底，不能保证 100% 替代 github.com。
-- 厂商省电策略可能杀进程；需要用户允许后台运行/忽略电池优化。
+- 厂商省电策略可能杀进程；需要用户允许后台运行/忽略电池优化。进程被杀后依靠断点续传恢复，而不是保证进程永不被杀。

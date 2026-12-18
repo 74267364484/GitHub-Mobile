@@ -95,7 +95,8 @@ export function parseHash(hash: string): Route {
     if (tab === 'actions' && rest[0] === 'runs' && rest[1]) {
       return { kind: 'repo', owner, repo, tab, runId: Number(rest[1]) || undefined }
     }
-    return { kind: 'repo', owner, repo, tab }
+    // Deep links such as github.com/owner/repo?path=src/main.ts land here.
+    return { kind: 'repo', owner, repo, tab, path: tab === 'code' ? params.get('path') || undefined : undefined }
   }
 
   return { kind: 'not-found' }

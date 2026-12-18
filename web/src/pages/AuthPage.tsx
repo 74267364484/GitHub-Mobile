@@ -45,10 +45,12 @@ export function AuthPage() {
   const [deviceError, setDeviceError] = useState<string | null>(null)
   const [showToken, setShowToken] = useState(false)
   const timer = useRef<number | null>(null)
-  const cancelled = useRef(false)
+  // Every start of the device flow gets its own generation, so cancelling and
+  // starting again can never leave two polling loops running.
+  const generation = useRef(0)
 
   useEffect(() => () => {
-    cancelled.current = true
+    generation.current += 1
     if (timer.current) window.clearTimeout(timer.current)
   }, [])
 
@@ -79,16 +81,16 @@ export function AuthPage() {
   }
 
   const stopPolling = () => {
-    cancelled.current = true
+    generation.current += 1
     if (timer.current) window.clearTimeout(timer.current)
     timer.current = null
   }
 
-  const poll = async (code: DeviceCodeResponse, interval: number) => {
-    if (cancelled.current) return
+  const poll = async (code: DeviceCodeResponse, interval: number, gen: number) => {
+    if (gen !== generation.current) return
     try {
       const result = await requestDeviceToken(clientId, code.device_code)
-      if (cancelled.current) return
+      if (gen !== generation.current) return
       if (result.access_token) {
         stopPolling()
         setDevice(null)
@@ -97,12 +99,12 @@ export function AuthPage() {
         return
       }
       if (result.error === 'authorization_pending') {
-        timer.current = window.setTimeout(() => poll(code, interval), interval * 1000)
+        timer.current = window.setTimeout(() => poll(code, interval, gen), interval * 1000)
         return
       }
       if (result.error === 'slow_down') {
         const next = (result.interval || interval + 5)
-        timer.current = window.setTimeout(() => poll(code, next), next * 1000)
+        timer.current = window.setTimeout(() => poll(code, next, gen), next * 1000)
         return
       }
       if (result.error === 'expired_token' || result.error === 'access_denied') {
@@ -117,9 +119,9 @@ export function AuthPage() {
         setDeviceBusy(false)
         return
       }
-      timer.current = window.setTimeout(() => poll(code, interval), interval * 1000)
+      timer.current = window.setTimeout(() => poll(code, interval, gen), interval * 1000)
     } catch (e) {
-      if (cancelled.current) return
+      if (gen !== generation.current) return
       setDeviceError(e instanceof Error ? e.message : '设备授权轮询失败')
       setDeviceBusy(false)
       setDevice(null)
@@ -135,13 +137,16 @@ export function AuthPage() {
     setDeviceClientId(id)
     setDeviceError(null)
     setDeviceBusy(true)
-    cancelled.current = false
+    stopPolling()
+    const gen = generation.current
     try {
       const code = await requestDeviceCode(id)
+      if (gen !== generation.current) return
       setDevice(code)
       openGithubPage(code.verification_uri || 'https://github.com/login/device')
-      void poll(code, Math.max(5, code.interval || 5))
+      void poll(code, Math.max(5, code.interval || 5), gen)
     } catch (e) {
+      if (gen !== generation.current) return
       setDeviceError(e instanceof Error ? e.message : '无法发起 GitHub 账号登录')
       setDeviceBusy(false)
     }
@@ -297,7 +302,7 @@ export function AuthPage() {
         </div>
 
         <div className="auth-foot">
-          <span>GitHub Mobile v7.0.0</span>
+          <span>GitHub Mobile v7.0.1</span>
           <span>·</span>
           <span>与 GitHub, Inc. 无隶属关系</span>
         </div>

@@ -6,6 +6,7 @@ export interface NativeBridge {
   clearToken(): string
   setHost(json: string): string
   request(id: string, method: string, path: string, body: string): void
+  requestWithToken?(id: string, method: string, path: string, body: string, token: string): void
   graphql(id: string, body: string): void
   testHosts(id: string): void
   fetchImage(id: string, url: string): void
@@ -15,6 +16,8 @@ export interface NativeBridge {
   openLinkSettings?(): void
   markReady?(): void
   startDownload?(id: string, url: string, filename: string, accept: string): void
+  cancelDownload?(id: string): void
+  requestDownloadState?(): void
   getDownloadDir?(): string
   chooseDownloadDir?(id: string): void
   setTheme?(theme: string): void
@@ -33,6 +36,8 @@ declare global {
     __octoDeckResolve?: (id: string, payload: string, error: string) => void
     __octoDownloadProgress?: (id: string, payload: string) => void
     __octoOpenUrl?: (url: string) => void
+    __octoOpenUrls?: (urls: string[]) => void
+    __octoFeaturesChanged?: () => void
   }
 }
 
@@ -75,6 +80,12 @@ export function initNativeBridge(): void {
   }
   window.__octoOpenUrl = (url: string) => {
     window.dispatchEvent(new CustomEvent('octo-open-url', { detail: url }))
+  }
+  window.__octoOpenUrls = (urls: string[]) => {
+    window.dispatchEvent(new CustomEvent('octo-open-urls', { detail: urls }))
+  }
+  window.__octoFeaturesChanged = () => {
+    window.dispatchEvent(new CustomEvent('octo-features-changed'))
   }
   window.OctoDeck?.markReady?.()
 }
@@ -125,6 +136,23 @@ export function nativeSetHost(json: string): string {
 export function nativeRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   const payload = body == null ? '' : JSON.stringify(body)
   return callAsync<T>((id) => window.OctoDeck!.request(id, method, path, payload))
+}
+
+/** Same as [nativeRequest] but uses a candidate token that is not stored yet. */
+export function nativeRequestWithToken<T>(method: string, path: string, token: string, body?: unknown): Promise<T> {
+  const payload = body == null ? '' : JSON.stringify(body)
+  const bridge = window.OctoDeck
+  if (!bridge?.requestWithToken) return nativeRequest<T>(method, path, body)
+  return callAsync<T>((id) => bridge.requestWithToken!(id, method, path, payload, token))
+}
+
+export function nativeCancelDownload(id: string): void {
+  window.OctoDeck?.cancelDownload?.(id)
+}
+
+/** Asks the engine to replay the state of every known transfer. */
+export function nativeRequestDownloadState(): void {
+  window.OctoDeck?.requestDownloadState?.()
 }
 
 export function nativeGraphql<T>(body: unknown): Promise<T> {

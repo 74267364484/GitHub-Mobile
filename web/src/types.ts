@@ -258,6 +258,7 @@ export interface HostTestResult {
 export interface GHConfig {
   hasToken: boolean
   tokenSource?: 'client' | 'server' | 'native' | 'none'
+  tokenEncrypted?: boolean
   login: string
   defaultRepo: string
   host: HostState

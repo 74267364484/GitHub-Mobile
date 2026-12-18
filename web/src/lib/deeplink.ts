@@ -84,6 +84,34 @@ function mapRepo(owner: string, repo: string, rest: string[], search: string): D
 }
 
 function parseGitHubUrl(raw: string): DeepLinkAction {
+  const action = parseGitHubUrlPath(raw)
+  if (action.kind !== 'route') return action
+  // Keep the original query string: filters such as ?q=is%3Aopen and the
+  // ?path= fallback must survive the hop into the in-app router.
+  const href = mergeSearch(action.href, searchOf(raw))
+  return { kind: 'route', href, url: href }
+}
+
+function searchOf(raw: string): string {
+  try {
+    return new URL(raw).search
+  } catch {
+    return ''
+  }
+}
+
+function mergeSearch(href: string, search: string): string {
+  if (!search || search === '?') return href
+  const [path, qs = ''] = href.split('?')
+  const params = new URLSearchParams(qs)
+  new URLSearchParams(search).forEach((value, key) => {
+    if (!params.has(key)) params.append(key, value)
+  })
+  const merged = params.toString()
+  return merged ? `${path}?${merged}` : path
+}
+
+function parseGitHubUrlPath(raw: string): DeepLinkAction {
   let u: URL
   try {
     u = new URL(raw)

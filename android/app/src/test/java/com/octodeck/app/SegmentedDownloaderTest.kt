@@ -17,6 +17,27 @@ class SegmentedDownloaderTest {
     }
 
     @Test
+    fun parsesFullContentRangeWindow() {
+        val range = SegmentedDownloader.parseContentRangeFull("bytes 100-199/1000")
+        assertEquals(100L, range?.start)
+        assertEquals(199L, range?.end)
+        assertEquals(1000L, range?.total)
+
+        val unknownTotal = SegmentedDownloader.parseContentRangeFull("bytes 0-9/*")
+        assertEquals(0L, unknownTotal?.start)
+        assertEquals(9L, unknownTotal?.end)
+        assertNull(unknownTotal?.total)
+    }
+
+    @Test
+    fun rejectsMalformedContentRange() {
+        assertNull(SegmentedDownloader.parseContentRangeFull("bytes 200-100/1000"))
+        assertNull(SegmentedDownloader.parseContentRangeFull("bytes=0-100/1000"))
+        assertNull(SegmentedDownloader.parseContentRangeFull("100-200/1000"))
+        assertNull(SegmentedDownloader.parseContentRangeFull(""))
+    }
+
+    @Test
     fun planCoversWholeFileWithoutGaps() {
         val total = 10_000_000L
         val plan = SegmentedDownloader.plan(total, 4)

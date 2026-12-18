@@ -41,6 +41,7 @@ class FloatingControlService : Service() {
     private var panel: LinearLayout? = null
     private var expanded = false
     private var params: WindowManager.LayoutParams? = null
+    private val switches = mutableListOf<Pair<String, Switch>>()
 
     override fun onCreate() {
         super.onCreate()
@@ -107,6 +108,8 @@ class FloatingControlService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
+            // NO_LIMITS keeps the expanded panel from being clipped; the drag
+            // handler clamps the bubble so it can never leave the screen.
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
@@ -187,8 +190,8 @@ class FloatingControlService : Service() {
                     val dx = event.rawX.toInt() - downX
                     val dy = event.rawY.toInt() - downY
                     if (abs(dx) > 6 || abs(dy) > 6) moved = true
-                    lp.x = startX + dx
-                    lp.y = startY + dy
+                    lp.x = clampX(startX + dx)
+                    lp.y = clampY(startY + dy)
                     try { wm.updateViewLayout(container, lp) } catch (_: Exception) {}
                     true
                 }
@@ -209,7 +212,26 @@ class FloatingControlService : Service() {
 
     private fun togglePanel() {
         expanded = !expanded
+        if (expanded) refreshSwitches()
         panel?.visibility = if (expanded) View.VISIBLE else View.GONE
+    }
+
+    /** The settings page can change the same switches, so re-read them on open. */
+    private fun refreshSwitches() {
+        for ((key, sw) in switches) {
+            val current = FeatureFlags.isEnabled(this, key)
+            if (sw.isChecked != current) sw.isChecked = current
+        }
+    }
+
+    private fun clampX(value: Int): Int {
+        val max = (resources.displayMetrics.widthPixels - dp(46)).coerceAtLeast(0)
+        return value.coerceIn(0, max)
+    }
+
+    private fun clampY(value: Int): Int {
+        val max = (resources.displayMetrics.heightPixels - dp(46)).coerceAtLeast(0)
+        return value.coerceIn(0, max)
     }
 
     private fun switchRow(label: String, key: String): View {
@@ -232,6 +254,7 @@ class FloatingControlService : Service() {
                 if (key == FeatureFlags.FLOATING && !checked) stopSelf()
             }
         }
+        switches.add(key to sw)
         row.addView(sw)
         return row
     }

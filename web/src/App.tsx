@@ -5,7 +5,7 @@ import { LeftRail } from './components/LeftRail'
 import { Octicon } from './components/Octicon'
 import { LoadingBar } from './components/LoadingBar'
 import { DownloadTray } from './components/DownloadTray'
-import { DeepLinkDialog } from './components/DeepLinkDialogs'
+import { DeepLinkDialog, MultiLinkDialog } from './components/DeepLinkDialogs'
 import { initNativeDownloadEvents } from './lib/downloads'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AuthPage, AuthLoading } from './pages/AuthPage'
@@ -97,6 +97,7 @@ function Shell() {
   const route = useRoute()
   const key = routeKey(route)
   const [linkDialog, setLinkDialog] = useState<DeepLinkAction | null>(null)
+  const [linkChoices, setLinkChoices] = useState<string[]>([])
   useShortcuts(source === 'live' || source === 'demo')
 
   useEffect(() => {
@@ -129,6 +130,15 @@ function Shell() {
       handle(String((e as CustomEvent).detail || ''))
     }
 
+    const onOpenUrls = (e: Event) => {
+      const urls = ((e as CustomEvent).detail || []).map((u: unknown) => String(u)).filter(Boolean)
+      if (urls.length === 1) {
+        handle(urls[0])
+        return
+      }
+      if (urls.length > 1) setLinkChoices(urls)
+    }
+
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const target = e.target as HTMLElement | null
@@ -141,9 +151,11 @@ function Shell() {
     }
 
     window.addEventListener('octo-open-url', onOpenUrl as EventListener)
+    window.addEventListener('octo-open-urls', onOpenUrls as EventListener)
     document.addEventListener('click', onClick, true)
     return () => {
       window.removeEventListener('octo-open-url', onOpenUrl as EventListener)
+      window.removeEventListener('octo-open-urls', onOpenUrls as EventListener)
       document.removeEventListener('click', onClick, true)
     }
   }, [showToast])
@@ -197,7 +209,7 @@ function Shell() {
             </ErrorBoundary>
           </div>
           <footer className="app-foot">
-            <span>GitHub Mobile v7.0.0</span>
+            <span>GitHub Mobile v7.0.1</span>
             <span>·</span>
             <a href="#/settings">设置</a>
             <span>·</span>
@@ -209,6 +221,17 @@ function Shell() {
       <DownloadTray />
 
       {linkDialog && <DeepLinkDialog action={linkDialog} onClose={() => setLinkDialog(null)} />}
+
+      {linkChoices.length > 0 && (
+        <MultiLinkDialog
+          urls={linkChoices}
+          onPick={(url) => {
+            setLinkChoices([])
+            window.dispatchEvent(new CustomEvent('octo-open-url', { detail: url }))
+          }}
+          onClose={() => setLinkChoices([])}
+        />
+      )}
 
       {toast && (
         <div className={`toast toast-${toast.kind}`} role="status">

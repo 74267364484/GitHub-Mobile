@@ -17,16 +17,18 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Keeps the process alive while files are downloading.
+ * Keeps the process alive while [DownloadEngine] has work to do.
  *
- * The transfer itself runs on OctoBridge's OkHttp pool; this foreground service
- * supplies process priority and a partial wake lock so Android does not freeze
- * the download when the activity goes to the background.
+ * The transfer itself runs in the engine; this foreground service only supplies
+ * process priority plus a partial wake lock and a Wi-Fi lock so Android does not
+ * freeze the download when the activity goes to the background or the screen
+ * turns off.
  *
- * The service is started as soon as the user taps download, before any system
- * file picker opens. Android 12+ rejects foreground-service starts from the
- * background, and the activity-result callback for the picker runs while the
- * app is still transitioning back to the foreground.
+ * The service is started while the app is still in the foreground (before any
+ * system file picker opens), because Android 12+ rejects foreground-service
+ * starts from the background. It stops itself as soon as the engine has no
+ * active transfer, and a sticky restart without pending work exits immediately
+ * instead of lingering with a notification and held locks.
  */
 class DownloadService : Service() {
 
@@ -36,7 +38,9 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        DownloadEngine.init(applicationContext)
         instance = this
+        synchronized(lock) { serviceUp = true }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -53,6 +57,16 @@ class DownloadService : Service() {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
             acquireWakeLock()
             acquireWifiLock()
+            if (intent == null) {
+                // Sticky restart after the process was killed: only resume when
+                // there really is unfinished work, otherwise stop right away.
+                if (DownloadEngine.hasResumable()) {
+                    DownloadEngine.resumeAll(applicationContext)
+                } else {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+            }
             START_STICKY
         } catch (_: Exception) {
             // If the system refuses the foreground promotion, do not leave a
@@ -63,13 +77,23 @@ class DownloadService : Service() {
         }
     }
 
+    /**
+     * Android 15 limits a dataSync foreground service to six hours. When the
+     * budget is exhausted the transfers pause with their bytes on disk, so they
+     * resume on the next launch instead of being killed mid-write.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        DownloadEngine.pauseAll()
+        stopSelf()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         releaseWakeLock()
         releaseWifiLock()
         instance = null
-        markServiceStopped()
+        synchronized(lock) { serviceUp = false }
         try {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {
@@ -162,7 +186,6 @@ class DownloadService : Service() {
         private const val ACTION_STOP = "com.octodeck.app.action.DOWNLOAD_STOP"
 
         private val lock = Any()
-        private var active = 0
         private var serviceUp = false
         @Volatile private var instance: DownloadService? = null
         @Volatile private var lastUpdate = 0L
@@ -185,15 +208,10 @@ class DownloadService : Service() {
             }
         }
 
-        /**
-         * Marks one download as active. The service is started only while the
-         * app is still in the foreground, which is why callers must invoke this
-         * before opening the system directory picker.
-         */
-        fun acquire(context: Context) {
+        /** Starts the service while the app is in the foreground (before a picker opens). */
+        fun start(context: Context) {
             val app = context.applicationContext
-            val start = synchronized(lock) {
-                active += 1
+            val launch = synchronized(lock) {
                 if (serviceUp) {
                     false
                 } else {
@@ -201,21 +219,25 @@ class DownloadService : Service() {
                     true
                 }
             }
-            if (!start) return
+            if (!launch) return
             try {
-                val intent = Intent(app, DownloadService::class.java).setAction(ACTION_START)
-                ContextCompat.startForegroundService(app, intent)
+                ContextCompat.startForegroundService(
+                    app,
+                    Intent(app, DownloadService::class.java).setAction(ACTION_START),
+                )
             } catch (_: Exception) {
                 synchronized(lock) { serviceUp = false }
             }
         }
 
-        /** Marks one download as finished and stops the service with the last one. */
-        fun release(context: Context) {
-            val app = context.applicationContext
+        /** Starts or stops the service so it matches the engine's active transfers. */
+        fun sync(context: Context) {
+            if (DownloadEngine.activeCount() > 0) {
+                start(context)
+                return
+            }
             val stop = synchronized(lock) {
-                active = (active - 1).coerceAtLeast(0)
-                if (active == 0) {
+                if (serviceUp) {
                     serviceUp = false
                     true
                 } else {
@@ -224,18 +246,11 @@ class DownloadService : Service() {
             }
             if (!stop) return
             try {
-                app.stopService(Intent(app, DownloadService::class.java).setAction(ACTION_STOP))
+                context.applicationContext.stopService(
+                    Intent(context.applicationContext, DownloadService::class.java).setAction(ACTION_STOP),
+                )
             } catch (_: Exception) {
             }
-        }
-
-        /**
-         * Called from the service when it is destroyed. If the system killed it
-         * while downloads were still running, the next download will start it
-         * again instead of being stuck behind a stale "already running" flag.
-         */
-        private fun markServiceStopped() {
-            synchronized(lock) { serviceUp = false }
         }
     }
 }

@@ -4,7 +4,7 @@
 
 > 本项目为独立第三方客户端，与 GitHub, Inc. 无隶属关系。GitHub、Octocat 为其商标，项目名称仅用于说明兼容目标，不代表官方应用。
 
-![Android](https://img.shields.io/badge/Android-8.0%2B-1F883D) ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-A97BFF) ![React](https://img.shields.io/badge/React-18-0969DA) ![License](https://img.shields.io/badge/License-MIT-0969DA) ![APK](https://img.shields.io/badge/APK-7.0.0-black)
+![Android](https://img.shields.io/badge/Android-8.0%2B-1F883D) ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-A97BFF) ![React](https://img.shields.io/badge/React-18-0969DA) ![License](https://img.shields.io/badge/License-MIT-0969DA) ![APK](https://img.shields.io/badge/APK-7.0.1-black)
 
 ## 功能亮点
 
@@ -18,7 +18,8 @@
 - **第三方 OAuth 授权**：为其他平台绑定 GitHub 账号时，授权页在应用内打开，回调结果可复制或交回原应用，不保存任何 `client_secret`。
 - **真实下载**：源码 ZIP/TAR.GZ、单个文件、Release 附件、PR diff/patch、Actions 日志均通过 GitHub API 实际传输。
 - **后台下载不中断**：前台服务 + 通知进度 + WakeLock/Wi-Fi Lock + 分段重试；开始下载后可切到其他应用或锁屏。
-- **令牌加速下载**：登录后对支持 Range 的下载启用多连接分段传输，可配置并发段数；不支持时自动回退。
+- **断点续传**：下载先写入应用缓存并记录已写入字节，进程被系统清理或网络中断后重新打开应用即可续传，不会重头再来；下载托盘可取消任务。
+- **令牌加速下载**：登录后对支持 Range 的下载启用多连接分段传输，可配置并发段数；每段校验 `Content-Range` 与 ETag，服务器不支持时自动回退单连接。
 - **悬浮控制台**：可拖动悬浮窗集中开关令牌加速、后台保活、链接接管与悬浮窗自身。
 
 ## 截图
@@ -33,10 +34,10 @@
 
 ## 下载与安装
 
-- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.0.0.apk`（V7 首个验证包）
+- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.0.1.apk`（V7 缺陷修复包）
 - 系统要求：Android 8.0（API 26）及以上
-- 大小：4,035,917 字节（约 3.8 MB）
-- SHA-256：`88164f9af7de8be11dc75746aa528f3e37036c38b9461d172020d5a883a41e51`
+- 大小：4,303,477 字节（约 4.1 MB）
+- SHA-256：`b105e79b54737ba69a4f2b3b6987f762a503567f2655769ceb2c7949784dd4a2`
 - 安装包使用固定的调试签名。**从 1.6.1 或更早版本升级到 7.0.0 需要先卸载旧版**：旧版使用了临时签名，无法覆盖安装；卸载会清除本机登录 Token 与下载目录设置，需要重新登录。自 7.0.0 起签名固定，后续版本可直接覆盖升级。
 
 ### 签名与升级
@@ -175,7 +176,7 @@ OCTODECK_ALLOW_SERVER_TOKEN=1 node server/index.mjs
 
 ```bash
 ./scripts/build-apk.sh
-# 产物：GitHubMobile-7.0.0.apk（debug 签名，可直接安装）
+# 产物：GitHubMobile-7.0.1.apk（debug 签名，可直接安装）
 ```
 
 JDK / SDK 不在默认路径时：

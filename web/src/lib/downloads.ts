@@ -1,5 +1,5 @@
 import { getClientToken, isDemoMode } from './api'
-import { isNative } from './native'
+import { isNative, nativeCancelDownload, nativeRequestDownloadState } from './native'
 
 export type DownloadKind =
   | 'repo-zip'
@@ -24,7 +24,7 @@ export interface DownloadRequest {
 export interface DownloadItem {
   id: string
   name: string
-  state: 'queued' | 'downloading' | 'done' | 'error'
+  state: 'queued' | 'downloading' | 'paused' | 'done' | 'error'
   received: number
   total: number
   error?: string
@@ -40,6 +40,7 @@ interface Target {
 
 const items: DownloadItem[] = []
 const listeners = new Set<() => void>()
+const controllers = new Map<string, AbortController>()
 let snapshot: DownloadItem[] = []
 
 function emit(): void {
@@ -69,6 +70,17 @@ export function dismissDownload(id: string): void {
     items.splice(idx, 1)
     emit()
   }
+}
+
+/** Cancels a running transfer. Native tasks are dropped by the download engine. */
+export function cancelDownload(id: string): void {
+  if (isNative()) {
+    nativeCancelDownload(id)
+    return
+  }
+  controllers.get(id)?.abort()
+  controllers.delete(id)
+  dismissDownload(id)
 }
 
 function sanitize(name: string): string {
@@ -170,6 +182,8 @@ async function downloadOnWeb(item: DownloadItem, target: Target): Promise<void> 
   item.state = 'downloading'
   emit()
   const token = getClientToken()
+  const controller = new AbortController()
+  controllers.set(item.id, controller)
   try {
     const res = await fetch(
       `/api/download?url=${encodeURIComponent(target.url)}&name=${encodeURIComponent(target.name)}`,
@@ -180,6 +194,7 @@ async function downloadOnWeb(item: DownloadItem, target: Target): Promise<void> 
           'x-accept': target.accept,
         },
         cache: 'no-store',
+        signal: controller.signal,
       },
     )
     if (!res.ok) {
@@ -231,7 +246,10 @@ async function downloadOnWeb(item: DownloadItem, target: Target): Promise<void> 
     a.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000)
   } catch (e) {
+    if (controller.signal.aborted) return
     fail(item, e instanceof Error ? e.message : '下载失败')
+  } finally {
+    controllers.delete(item.id)
   }
 }
 
@@ -239,11 +257,25 @@ export function initNativeDownloadEvents(): void {
   if (typeof window === 'undefined') return
   window.addEventListener('octo-download', ((e: CustomEvent) => {
     const detail = e.detail || {}
-    const item = items.find((i) => i.id === detail.id)
-    if (!item) return
+    const id = String(detail.id || '')
+    if (!id) return
+    // The engine replays transfers that started before this page existed, so
+    // unknown ids become new tray entries instead of being dropped.
+    let item = items.find((i) => i.id === id)
+    if (!item) {
+      item = {
+        id,
+        name: sanitize(String(detail.name || 'download')),
+        state: 'queued',
+        received: 0,
+        total: 0,
+        startedAt: Date.now(),
+      }
+      items.unshift(item)
+    }
     if (typeof detail.received === 'number') item.received = detail.received
     if (typeof detail.total === 'number') item.total = detail.total
-    if (detail.name) item.name = sanitize(detail.name)
+    if (detail.name) item.name = sanitize(String(detail.name))
     if (detail.state === 'done') {
       item.state = 'done'
       item.total = item.total || item.received
@@ -253,6 +285,8 @@ export function initNativeDownloadEvents(): void {
     } else if (detail.state === 'error') {
       item.state = 'error'
       item.error = detail.error || '下载失败'
+    } else if (detail.state === 'paused') {
+      item.state = 'paused'
     } else if (detail.state === 'cancelled') {
       const idx = items.indexOf(item)
       if (idx >= 0) items.splice(idx, 1)
@@ -263,4 +297,6 @@ export function initNativeDownloadEvents(): void {
     }
     emit()
   }) as EventListener)
+  // Transfers that started before this page existed are replayed here.
+  nativeRequestDownloadState()
 }

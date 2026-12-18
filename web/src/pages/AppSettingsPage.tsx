@@ -54,6 +54,21 @@ export function AppSettingsPage() {
     loadDemoData().then(setSnapshotMeta).catch(() => {})
   }, [])
 
+  // The floating window can flip the same switches while this page is hidden.
+  useEffect(() => {
+    const refresh = () => setFeatures(nativeFeatures())
+    const onVisibility = () => { if (document.visibilityState === 'visible') refresh() }
+    window.addEventListener('octo-features-changed', refresh)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', onVisibility)
+    refresh()
+    return () => {
+      window.removeEventListener('octo-features-changed', refresh)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
   const mapping = mappingById(host.mappingId)
   const hosts = effectiveHosts(host)
 
@@ -92,7 +107,7 @@ export function AppSettingsPage() {
     <div className="settings-page app-settings">
       <div className="page-heading">
         <h1>设置</h1>
-        <span className="page-heading-sub">GitHub Mobile v7.0.0</span>
+        <span className="page-heading-sub">GitHub Mobile v7.0.1</span>
       </div>
 
       <div className="settings-layout">
@@ -127,7 +142,9 @@ export function AppSettingsPage() {
                           {config.tokenSource === 'server'
                             ? '当前使用服务端演示令牌（.env.local），仅本地开发可见'
                             : config.tokenSource === 'native'
-                              ? '令牌已保存在 Android Keystore 加密存储'
+                              ? config.tokenEncrypted
+                                ? '令牌已保存在 Android Keystore 加密存储'
+                                : '设备 Keystore 不可用，令牌以应用私有明文保存，请勿在他人设备上登录'
                               : '令牌已保存在当前浏览器 localStorage'}
                         </div>
                       </div>
@@ -275,6 +292,8 @@ export function AppSettingsPage() {
                 <ul className="settings-list">
                   <li>开始下载时立即启动前台服务，切后台、锁屏后继续传输。</li>
                   <li>通知栏显示实时进度；Android 13+ 需要通知权限才能看到通知。</li>
+                  <li>传输被系统清理或进程被杀后不会重头再来：已下载的字节保留在应用缓存里，重新打开应用即续传。</li>
+                  <li>下载托盘里可以取消任务；取消会丢弃已下载的字节。</li>
                   <li>厂商省电策略仍可能清理进程，建议允许后台运行并忽略电池优化。</li>
                   <li>令牌加速只对支持 Range 的 GitHub 下载生效，不会修改系统网络设置。</li>
                 </ul>
@@ -503,7 +522,7 @@ export function AppSettingsPage() {
               <div className="about-app-head">
                 <span className="about-app-logo"><Octicon name="mark-github" size={40} /></span>
                 <div>
-                  <h3>GitHub Mobile <span className="about-version">v7.0.0</span></h3>
+                  <h3>GitHub Mobile <span className="about-version">v7.0.1</span></h3>
                   <p>与 GitHub 网页同构的 Android 客户端，内置可切换的 Host 映射。</p>
                 </div>
               </div>

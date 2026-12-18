@@ -271,20 +271,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const connectToken = useCallback(async (token: string) => {
     const clean = token.trim()
     if (!clean) throw new ApiError('Token 不能为空')
-    let login = ''
-    try {
-      const u = await validateToken(clean)
-      login = u.login
-    } catch (e) {
-      await setClientToken('')
-      throw e
-    }
+    // Validate first: a mistyped token must not wipe the working one.
+    const u = await validateToken(clean)
     await setClientToken(clean)
     setDemoMode(false)
     const res = await bootstrap()
     if (!res.ok) throw new ApiError(res.error || '登录失败')
     navigate('/')
-    showToast(`欢迎回来，${login}`, 'success')
+    showToast(`欢迎回来，${u.login}`, 'success')
   }, [bootstrap, showToast])
 
   const clearToken = useCallback(async () => {

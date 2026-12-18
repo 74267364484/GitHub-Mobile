@@ -6,7 +6,8 @@ import { b64EncodeUnicode, splitRepo } from './format'
 import { HOSTNAMES, defaultHostState, mappingById } from './hosts'
 import {
   initNativeBridge, isNative, nativeClearToken, nativeConfig, nativeFetchImage, nativeFetchText,
-  nativeGraphql, nativeOpenExternal, nativeRequest, nativeSetHost, nativeSetToken, nativeTestHosts,
+  nativeGraphql, nativeOpenExternal, nativeRequest, nativeRequestWithToken, nativeSetHost, nativeSetToken,
+  nativeTestHosts,
 } from './native'
 
 export class ApiError extends Error {
@@ -135,9 +136,13 @@ export async function setClientToken(token: string): Promise<void> {
 
 export async function validateToken(token: string): Promise<GitHubUser> {
   if (isNative()) {
-    nativeSetToken(token.trim())
-    const data = await nativeRequest<GitHubUser>('GET', '/user')
-    return data
+    // The candidate token is only used for this request: a typo must never
+    // replace the token that is already stored in the Keystore.
+    const payload = await nativeRequestWithToken<{ status: number; data: any }>('GET', '/user', token.trim())
+    if (payload && payload.status >= 400) {
+      throw new ApiError(payload.data?.message || `GitHub 返回 ${payload.status}`, payload.status, payload.data)
+    }
+    return payload?.data as GitHubUser
   }
   const res = await fetch('/api/gh?path=' + encodeURIComponent('/user'), {
     headers: { 'x-gh-token': token.trim() },
@@ -214,19 +219,25 @@ export async function graphql<T>(query: string, variables?: Record<string, unkno
   beginRequest()
   try {
     let payload: any
+    let status = 200
     if (isNative()) {
-      payload = await nativeGraphql<any>(body)
+      const wrapped = await nativeGraphql<{ status?: number; body?: any }>(body)
+      status = wrapped?.status ?? 200
+      payload = wrapped?.body
     } else {
       const res = await fetch('/api/graphql', {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...tokenHeaders() },
         body: JSON.stringify(body),
       })
+      status = res.status
       payload = await res.json().catch(() => null)
-      if (!res.ok) throw new ApiError(payload?.message || `GraphQL 返回 ${res.status}`, res.status, payload)
+    }
+    if (status >= 400) {
+      throw new ApiError(payload?.message || `GraphQL 返回 ${status}`, status, payload)
     }
     if (payload?.errors?.length) {
-      throw new ApiError(payload.errors[0]?.message || 'GraphQL 请求失败', 400, payload.errors)
+      throw new ApiError(payload.errors[0]?.message || 'GraphQL 请求失败', status, payload.errors)
     }
     return payload?.data as T
   } finally {
@@ -488,7 +499,9 @@ export async function fetchContributions(login?: string): Promise<ContributionCa
   try {
     let payload: any
     if (isNative()) {
-      payload = await nativeGraphql<any>(body)
+      const wrapped = await nativeGraphql<{ status?: number; body?: any }>(body)
+      if ((wrapped?.status ?? 200) >= 400) return null
+      payload = wrapped?.body
     } else {
       const res = await fetch('/api/graphql', {
         method: 'POST',

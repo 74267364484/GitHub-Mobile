@@ -26,6 +26,39 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   )
 }
 
+export function MultiLinkDialog({
+  urls, onPick, onClose,
+}: {
+  urls: string[]
+  onPick: (url: string) => void
+  onClose: () => void
+}) {
+  return (
+    <Dialog
+      title={`发现 ${urls.length} 个 GitHub 链接`}
+      subtitle="选择要打开的链接"
+      onClose={onClose}
+      width={620}
+      footer={(
+        <div className="dialog-actions">
+          <Button onClick={onClose}>取消</Button>
+        </div>
+      )}
+    >
+      <div className="oauth-dialog">
+        <p className="settings-paragraph">
+          分享的文本里包含多个 GitHub 链接。应用一次只能打开一个页面，请选择要打开的链接。
+        </p>
+        <div className="oauth-scope-list">
+          {urls.map((url) => (
+            <button key={url} className="btn btn-sm btn-default" onClick={() => onPick(url)}>{url}</button>
+          ))}
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
 export function DeepLinkDialog({ action, onClose }: { action: DeepLinkAction; onClose: () => void }) {
   if (action.kind === 'oauth-callback') {
     return (

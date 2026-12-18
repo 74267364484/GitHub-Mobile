@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { clearFinishedDownloads, dismissDownload, getDownloads, subscribeDownloads } from '../lib/downloads'
+import { cancelDownload, clearFinishedDownloads, dismissDownload, getDownloads, subscribeDownloads } from '../lib/downloads'
 import { isNative, nativeChooseDownloadDir, nativeDownloadDir, type DownloadDirInfo } from '../lib/native'
 import { formatBytes } from '../lib/format'
 import { Octicon } from './Octicon'
@@ -70,6 +70,9 @@ export function DownloadTray() {
                         {item.total > 0 ? ` / ${formatBytes(item.total)} · ${percent}%` : ''}
                       </span>
                     )}
+                    {item.state === 'paused' && (
+                      <span>已暂停（{formatBytes(item.received)}），重新打开应用后继续</span>
+                    )}
                     {item.state === 'queued' && <span>排队中…</span>}
                   </div>
                   {item.state === 'downloading' && (
@@ -81,7 +84,11 @@ export function DownloadTray() {
                     </div>
                   )}
                 </div>
-                {item.state !== 'downloading' && (
+                {item.state === 'downloading' || item.state === 'queued' || item.state === 'paused' ? (
+                  <button className="download-item-close" onClick={() => cancelDownload(item.id)} aria-label="取消下载">
+                    <Octicon name="x-circle-fill" size={14} />
+                  </button>
+                ) : (
                   <button className="download-item-close" onClick={() => dismissDownload(item.id)} aria-label="移除记录">
                     <Octicon name="x-circle-fill" size={14} />
                   </button>

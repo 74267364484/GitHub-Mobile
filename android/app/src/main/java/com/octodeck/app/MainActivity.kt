@@ -39,7 +39,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import android.graphics.Typeface
 import android.widget.Toast
-import org.json.JSONObject
+import org.json.JSONArray
 import java.io.ByteArrayInputStream
 
 class MainActivity : ComponentActivity() {
@@ -153,9 +153,13 @@ class MainActivity : ComponentActivity() {
         }
         webView.loadUrl(APP_URL)
         handleDeepLinkIntent(intent)
+        flushPendingLinks()
         if (FeatureFlags.isEnabled(this, FeatureFlags.FLOATING) && android.provider.Settings.canDrawOverlays(this)) {
             FloatingControlService.start(this)
         }
+        // Transfers interrupted by a process kill continue from the bytes that
+        // are already on disk.
+        if (DownloadEngine.hasResumable()) DownloadEngine.resumeAll(this)
 
         onBackPressedDispatcher.addCallback(this) { handleBack() }
     }
@@ -164,12 +168,24 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDeepLinkIntent(intent)
+        flushPendingLinks()
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data?.toString()?.let { enqueueDeepLink(it) }
+            Intent.ACTION_VIEW -> {
+                val data = intent.data ?: return
+                if (!takeoverEnabled() && (data.scheme == "http" || data.scheme == "https")) {
+                    // The user turned link takeover off: hand the link to a real
+                    // browser instead of opening it inside the app.
+                    if (!ExternalLinks.open(this, data)) {
+                        Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show()
+                    }
+                    return
+                }
+                enqueueDeepLink(data.toString())
+            }
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
                 if (text.isNotBlank()) {
@@ -185,22 +201,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun takeoverEnabled(): Boolean = FeatureFlags.isEnabled(this, FeatureFlags.LINKS)
+
     private fun enqueueDeepLink(url: String) {
         if (url.isBlank()) return
         pendingLinks.add(url)
-        flushPendingLinks()
     }
 
+    /** Delivers every queued link in one batch so the web layer can offer a choice. */
     private fun flushPendingLinks() {
         if (!webReady || pendingLinks.isEmpty()) return
         val batch = pendingLinks.toList()
         pendingLinks.clear()
-        for (url in batch) {
-            val script = "window.__octoOpenUrl && window.__octoOpenUrl(${JSONObject.quote(url)})"
-            try {
-                webView.evaluateJavascript(script, null)
-            } catch (_: Exception) {
-            }
+        val script = "window.__octoOpenUrls && window.__octoOpenUrls(${JSONArray(batch)})"
+        try {
+            webView.evaluateJavascript(script, null)
+        } catch (_: Exception) {
         }
     }
 
@@ -271,7 +287,7 @@ class MainActivity : ComponentActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             loadsImagesAutomatically = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = userAgentString + " GitHub Mobile/7.0.0 Android"
+            userAgentString = userAgentString + " GitHub Mobile/${BuildConfig.VERSION_NAME} Android"
         }
 
         val assetLoader = WebViewAssetLoader.Builder()
@@ -348,10 +364,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openExternal(uri: Uri) {
-        if (uri.scheme != "http" && uri.scheme != "https" && uri.scheme != "mailto") return
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: Exception) {
+        if (!ExternalLinks.open(this, uri)) {
             Toast.makeText(this, "无法打开链接", Toast.LENGTH_SHORT).show()
         }
     }
@@ -386,6 +399,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        // The floating window can flip switches while the app is in the
+        // background, so tell the page to re-read them.
+        try {
+            webView.evaluateJavascript("window.__octoFeaturesChanged && window.__octoFeaturesChanged()", null)
+        } catch (_: Exception) {
+        }
     }
 
     override fun onDestroy() {
@@ -417,8 +436,10 @@ class MainActivity : ComponentActivity() {
             """https?://(?:www\.)?(?:gist\.)?github\.com/[^\s<>"']+""",
             RegexOption.IGNORE_CASE,
         )
+        // A bare link must not be the tail of another host or path, so
+        // "mygithub.com/x" and "example.com/blog/github.com/x" are ignored.
         private val BARE_GITHUB_RE = Regex(
-            """(?:www\.)?(?:gist\.)?github\.com/[^\s<>"']+""",
+            """(?<![\w.\-/@])(?:www\.)?(?:gist\.)?github\.com/[^\s<>"']+""",
             RegexOption.IGNORE_CASE,
         )
 

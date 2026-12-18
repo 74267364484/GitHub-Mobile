@@ -58,6 +58,9 @@ class SecurePrefs(context: Context) {
         prefs.edit().clear().apply()
     }
 
+    /** False when the Keystore was unavailable and the token fell back to plain text. */
+    fun isEncrypted(): Boolean = prefs.getBoolean("encrypted", false)
+
     private fun key(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existing = keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry
