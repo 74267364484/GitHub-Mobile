@@ -1,8 +1,10 @@
 package com.octodeck.app
 
 import android.content.Context
+import okhttp3.Dns
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.InetAddress
 
 data class Mapping(
     val id: String,
@@ -66,6 +68,31 @@ object HostResolver {
             return if (isIpv4(ip)) ip else null
         }
         return HostConfig.byId(state.mappingId)?.hosts?.get(hostname)
+    }
+}
+
+/**
+ * Resolves the mapped edge first, then the system answer.
+ *
+ * Pinning a single edge IP used to make every request as slow as the worst
+ * route: when that one address is throttled or unreachable OkHttp had nowhere
+ * else to go. Returning both lets a failed connect fall through to the system
+ * DNS result instead of hanging.
+ */
+class MappedDns(private val state: () -> HostState) : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        val mapped = HostResolver.resolve(hostname, state())
+        if (mapped == null) return Dns.SYSTEM.lookup(hostname)
+        val addresses = LinkedHashSet<InetAddress>()
+        try {
+            addresses.add(InetAddress.getByName(mapped))
+        } catch (_: Exception) {
+        }
+        try {
+            addresses.addAll(Dns.SYSTEM.lookup(hostname))
+        } catch (_: Exception) {
+        }
+        return if (addresses.isEmpty()) Dns.SYSTEM.lookup(hostname) else addresses.toList()
     }
 }
 

@@ -4,7 +4,7 @@
 
 > 本项目为独立第三方客户端，与 GitHub, Inc. 无隶属关系。GitHub、Octocat 为其商标，项目名称仅用于说明兼容目标，不代表官方应用。
 
-![Android](https://img.shields.io/badge/Android-8.0%2B-1F883D) ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-A97BFF) ![React](https://img.shields.io/badge/React-18-0969DA) ![License](https://img.shields.io/badge/License-MIT-0969DA) ![APK](https://img.shields.io/badge/APK-7.0.1-black)
+![Android](https://img.shields.io/badge/Android-8.0%2B-1F883D) ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-A97BFF) ![React](https://img.shields.io/badge/React-18-0969DA) ![License](https://img.shields.io/badge/License-MIT-0969DA) ![APK](https://img.shields.io/badge/APK-7.0.2-black)
 
 ## 功能亮点
 
@@ -34,10 +34,10 @@
 
 ## 下载与安装
 
-- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.0.1.apk`（V7 缺陷修复包）
+- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.0.2.apk`（V7 网络与下载优化包）
 - 系统要求：Android 8.0（API 26）及以上
-- 大小：4,303,477 字节（约 4.1 MB）
-- SHA-256：`b105e79b54737ba69a4f2b3b6987f762a503567f2655769ceb2c7949784dd4a2`
+- 大小：4,306,050 字节（约 4.1 MB）
+- SHA-256：`33c9c0db3b96eeb09eff3ddc76972ff9013ff518809b45d516131e111daa0499`
 - 安装包使用固定的调试签名。**从 1.6.1 或更早版本升级到 7.0.0 需要先卸载旧版**：旧版使用了临时签名，无法覆盖安装；卸载会清除本机登录 Token 与下载目录设置，需要重新登录。自 7.0.0 起签名固定，后续版本可直接覆盖升级。
 
 ### 签名与升级
@@ -176,7 +176,7 @@ OCTODECK_ALLOW_SERVER_TOKEN=1 node server/index.mjs
 
 ```bash
 ./scripts/build-apk.sh
-# 产物：GitHubMobile-7.0.1.apk（debug 签名，可直接安装）
+# 产物：GitHubMobile-7.0.2.apk（debug 签名，可直接安装）
 ```
 
 JDK / SDK 不在默认路径时：

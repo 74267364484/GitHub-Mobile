@@ -40,6 +40,9 @@ class OctoBridge(
     private val prefs = context.getSharedPreferences("octodeck", Context.MODE_PRIVATE)
     private val secure = SecurePrefs(context)
     private val io = Executors.newFixedThreadPool(4)
+    // Avatars are requested one by one from the page; a slow image host used to
+    // occupy every API thread and made the whole app feel slow.
+    private val imagePool = Executors.newFixedThreadPool(8)
     private val testPool = Executors.newFixedThreadPool(8)
     private val hostState = AtomicReference(loadHostState())
     private var webViewUsable = true
@@ -53,19 +56,14 @@ class OctoBridge(
         unsubscribeDownloads = DownloadEngine.addListener { id, payload -> emitDownload(id, payload) }
     }
 
-    private val mappingDns = object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> {
-            val ip = HostResolver.resolve(hostname, hostState.get())
-            return if (ip != null) listOf(InetAddress.getByName(ip)) else Dns.SYSTEM.lookup(hostname)
-        }
-    }
+    private val mappingDns = MappedDns { hostState.get() }
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .dns(mappingDns)
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(50, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -157,6 +155,20 @@ class OctoBridge(
     fun setAccelSegments(value: Int): String {
         FeatureFlags.setSegments(context, value)
         return JSONObject().put("ok", true).put("segments", FeatureFlags.segments(context)).toString()
+    }
+
+    /** 下载镜像前缀，例如 https://ghproxy.net/；传空字符串表示直连。 */
+    @JavascriptInterface
+    fun setDownloadMirror(prefix: String): String {
+        val clean = prefix.trim()
+        if (clean.isNotEmpty()) {
+            val uri = Uri.parse(clean)
+            if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+                return JSONObject().put("ok", false).put("message", "镜像地址必须以 https:// 开头").toString()
+            }
+        }
+        FeatureFlags.setMirror(context, clean)
+        return JSONObject().put("ok", true).put("features", JSONObject(FeatureFlags.toJson(context))).toString()
     }
 
     @JavascriptInterface
@@ -549,7 +561,7 @@ class OctoBridge(
 
     @JavascriptInterface
     fun fetchImage(id: String, url: String) {
-        io.execute {
+        imagePool.execute {
             try {
                 val uri = Uri.parse(url)
                 val host = uri.host.orEmpty()
@@ -743,6 +755,7 @@ class OctoBridge(
         webViewUsable = false
         unsubscribeDownloads()
         io.shutdownNow()
+        imagePool.shutdownNow()
         testPool.shutdownNow()
         client.connectionPool.evictAll()
     }

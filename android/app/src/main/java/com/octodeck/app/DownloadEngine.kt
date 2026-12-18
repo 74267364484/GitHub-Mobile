@@ -3,7 +3,6 @@ package com.octodeck.app
 import android.content.Context
 import android.net.Uri
 import okhttp3.Call
-import okhttp3.Dns
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -12,7 +11,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.ExecutionException
@@ -82,20 +80,14 @@ object DownloadEngine {
     private var lastPersist = 0L
 
     private val client: OkHttpClient by lazy {
-        val dns = object : Dns {
-            override fun lookup(hostname: String): List<InetAddress> {
-                val ip = HostResolver.resolve(hostname, hostState())
-                return if (ip != null) listOf(InetAddress.getByName(ip)) else Dns.SYSTEM.lookup(hostname)
-            }
-        }
         val dispatcher = Dispatcher().apply {
             maxRequests = 16
             maxRequestsPerHost = 16
         }
         OkHttpClient.Builder()
-            .dns(dns)
+            .dns(MappedDns { hostState() })
             .dispatcher(dispatcher)
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.MILLISECONDS)
@@ -234,7 +226,7 @@ object DownloadEngine {
             temp.parentFile?.mkdirs()
 
             var segmented = false
-            if (token != null && FeatureFlags.isEnabled(app, FeatureFlags.ACCEL)) {
+            if (FeatureFlags.isEnabled(app, FeatureFlags.ACCEL)) {
                 val probe = SegmentedDownloader.probe(client, base)
                 if (probe != null) {
                     segmented = try {
@@ -455,13 +447,30 @@ object DownloadEngine {
 
     private fun baseRequest(task: Task, token: String?): Request {
         val builder = Request.Builder()
-            .url(task.url)
+            .url(publicUrl(task.url, token))
             .header("User-Agent", "GitHub Mobile/${BuildConfig.VERSION_NAME} Android")
             .header("Accept", task.accept.ifBlank { "application/octet-stream" })
             .header("Accept-Encoding", "identity")
             .header("X-GitHub-Api-Version", "2022-11-28")
         if (token != null) builder.header("Authorization", "Bearer $token")
         return builder.build()
+    }
+
+    /**
+     * Anonymous transfers of public GitHub content may go through the optional
+     * mirror prefix. Authenticated requests never do: a mirror cannot be
+     * trusted with the token and would not forward it.
+     */
+    private fun publicUrl(url: String, token: String?): String {
+        if (token != null) return url
+        val prefix = FeatureFlags.mirror(app)
+        if (prefix.isEmpty()) return url
+        val eligible = url.startsWith("https://github.com/") ||
+            url.startsWith("https://codeload.github.com/") ||
+            url.startsWith("https://raw.githubusercontent.com/")
+        if (!eligible) return url
+        val normalized = if (prefix.endsWith("/")) prefix else "$prefix/"
+        return normalized + url
     }
 
     private fun resolveName(task: Task, disposition: String?, contentType: String?) {

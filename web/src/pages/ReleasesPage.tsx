@@ -159,7 +159,7 @@ function ReleaseCard({
                 <span className="release-asset-meta">{formatBytes(a.size)} · {a.download_count.toLocaleString()} 次下载</span>
                 <button
                   className="btn btn-sm btn-primary"
-                  onClick={() => startDownload({ kind: 'release-asset', repo: full, assetId: a.id, filename: a.name })}
+                  onClick={() => startDownload({ kind: 'release-asset', repo: full, assetId: a.id, url: a.browser_download_url, filename: a.name })}
                 >
                   <Octicon name="download" size={14} /> 下载
                 </button>

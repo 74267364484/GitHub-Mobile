@@ -1,4 +1,4 @@
-import { getClientToken, isDemoMode } from './api'
+import { getClientToken, getConfig, isDemoMode } from './api'
 import { isNative, nativeCancelDownload, nativeRequestDownloadState } from './native'
 
 export type DownloadKind =
@@ -16,6 +16,7 @@ export interface DownloadRequest {
   ref?: string
   path?: string
   assetId?: number
+  url?: string
   number?: number
   runId?: number
   filename?: string
@@ -115,12 +116,19 @@ export function buildTarget(req: DownloadRequest): Target {
         name: sanitize(req.filename || baseName(req.path || '')),
         accept: 'application/vnd.github.raw',
       }
-    case 'release-asset':
+    case 'release-asset': {
+      // Anonymous downloads use the public URL: it redirects to the CDN and can
+      // go through an optional mirror. Signed-in downloads keep the API URL so
+      // private assets keep working with the token.
+      const authed = Boolean(getConfig()?.hasToken || getClientToken())
+      const publicUrl = req.url && /^https:\/\/github\.com\//i.test(req.url) ? req.url : ''
+      const usePublic = !authed && Boolean(publicUrl)
       return {
-        url: `https://api.github.com/repos/${owner}/${repo}/releases/assets/${req.assetId}`,
+        url: usePublic ? publicUrl : `https://api.github.com/repos/${owner}/${repo}/releases/assets/${req.assetId}`,
         name: sanitize(req.filename || `asset-${req.assetId}`),
-        accept: 'application/octet-stream',
+        accept: usePublic ? '*/*' : 'application/octet-stream',
       }
+    }
     case 'pr-diff':
       return {
         url: `https://api.github.com/repos/${owner}/${repo}/pulls/${req.number}`,

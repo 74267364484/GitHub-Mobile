@@ -16,6 +16,7 @@ object FeatureFlags {
 
     private const val PREFS = "octodeck"
     private const val SEGMENTS = "accel_segments"
+    private const val MIRROR = "download_mirror"
 
     fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -37,12 +38,25 @@ object FeatureFlags {
         prefs(context).edit().putInt(SEGMENTS, value.coerceIn(1, 8)).apply()
     }
 
+    /** Optional download mirror prefix, e.g. "https://ghproxy.net/". Empty means direct. */
+    fun mirror(context: Context): String = prefs(context).getString(MIRROR, "")?.trim().orEmpty()
+
+    fun setMirror(context: Context, value: String) {
+        val clean = value.trim()
+        if (clean.isEmpty()) {
+            prefs(context).edit().remove(MIRROR).apply()
+            return
+        }
+        prefs(context).edit().putString(MIRROR, clean).apply()
+    }
+
     fun toJson(context: Context): String = JSONObject().apply {
         put(ACCEL, isEnabled(context, ACCEL))
         put(KEEPALIVE, isEnabled(context, KEEPALIVE))
         put(LINKS, isEnabled(context, LINKS))
         put(FLOATING, isEnabled(context, FLOATING))
         put("segments", segments(context))
+        put("mirror", mirror(context))
         put("overlayGranted", android.provider.Settings.canDrawOverlays(context))
         put("ignoringBatteryOptimizations", isIgnoringBatteryOptimizations(context))
     }.toString()
