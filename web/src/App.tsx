@@ -209,7 +209,7 @@ function Shell() {
             </ErrorBoundary>
           </div>
           <footer className="app-foot">
-            <span>GitHub Mobile v7.0.2</span>
+            <span>GitHub Mobile v7.0.3</span>
             <span>·</span>
             <a href="#/settings">设置</a>
             <span>·</span>

@@ -157,7 +157,7 @@ class OctoBridge(
         return JSONObject().put("ok", true).put("segments", FeatureFlags.segments(context)).toString()
     }
 
-    /** 下载镜像前缀，例如 https://ghproxy.net/；传空字符串表示直连。 */
+    /** 下载镜像前缀，例如 https://ghproxy.net/；传空字符串表示使用内置镜像列表。 */
     @JavascriptInterface
     fun setDownloadMirror(prefix: String): String {
         val clean = prefix.trim()
@@ -168,6 +168,12 @@ class OctoBridge(
             }
         }
         FeatureFlags.setMirror(context, clean)
+        return JSONObject().put("ok", true).put("features", JSONObject(FeatureFlags.toJson(context))).toString()
+    }
+
+    @JavascriptInterface
+    fun setDownloadMirrorAuto(enabled: Boolean): String {
+        FeatureFlags.setMirrorAuto(context, enabled)
         return JSONObject().put("ok", true).put("features", JSONObject(FeatureFlags.toJson(context))).toString()
     }
 

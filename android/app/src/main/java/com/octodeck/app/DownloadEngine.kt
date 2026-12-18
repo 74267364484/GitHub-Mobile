@@ -3,8 +3,10 @@ package com.octodeck.app
 import android.content.Context
 import android.net.Uri
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -93,6 +95,25 @@ object DownloadEngine {
             .callTimeout(0, TimeUnit.MILLISECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
+            .build()
+    }
+
+    /**
+     * Segmented transfers force HTTP/1.1.
+     *
+     * GitHub's CDN speaks HTTP/2, so eight "parallel" Range requests would be
+     * multiplexed over one TCP connection and share a single congestion window —
+     * on a lossy mobile link that is barely faster than one stream. One
+     * connection per segment is what actually adds bandwidth.
+     */
+    private val segmentedClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .connectionPool(ConnectionPool(32, 5, TimeUnit.MINUTES))
+            .dispatcher(Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 64
+            })
             .build()
     }
 
@@ -221,48 +242,40 @@ object DownloadEngine {
         try {
             if (cancelled.get()) throw SegmentedDownloader.Cancelled()
             val token = secure.get()?.takeIf { it.isNotBlank() }
-            val base = baseRequest(task, token)
             val temp = tempFile(id)
             temp.parentFile?.mkdirs()
 
-            var segmented = false
-            if (FeatureFlags.isEnabled(app, FeatureFlags.ACCEL)) {
-                val probe = SegmentedDownloader.probe(client, base)
-                if (probe != null) {
-                    segmented = try {
-                        segmented(task, base, probe, temp, cancelled)
-                        true
-                    } catch (e: SegmentedDownloader.RestartRequired) {
-                        resetProgress(task, temp)
-                        false
-                    } catch (e: ExecutionException) {
-                        val cause = e.cause
-                        if (cause is SegmentedDownloader.RestartRequired) {
-                            resetProgress(task, temp)
-                            false
-                        } else {
-                            throw e
-                        }
-                    }
+            var lastError: Exception? = null
+            for (url in candidates(task.url, token)) {
+                if (cancelled.get()) throw SegmentedDownloader.Cancelled()
+                try {
+                    attempt(task, token, url, temp, cancelled)
+                    val size = temp.length()
+                    val saved = save(task, temp)
+                    temp.delete()
+                    tasks.remove(id)
+                    persist()
+                    emit(
+                        id,
+                        JSONObject()
+                            .put("state", "done")
+                            .put("name", task.name)
+                            .put("path", saved)
+                            .put("received", size)
+                            .put("total", if (size > 0) size else JSONObject.NULL)
+                            .toString(),
+                    )
+                    return
+                } catch (e: SegmentedDownloader.Cancelled) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    // The next candidate is a different source (mirror or direct),
+                    // so bytes and validators from this one cannot be reused.
+                    resetProgress(task, temp)
                 }
             }
-            if (!segmented) single(task, base, temp, cancelled)
-
-            val size = temp.length()
-            val saved = save(task, temp)
-            temp.delete()
-            tasks.remove(id)
-            persist()
-            emit(
-                id,
-                JSONObject()
-                    .put("state", "done")
-                    .put("name", task.name)
-                    .put("path", saved)
-                    .put("received", size)
-                    .put("total", if (size > 0) size else JSONObject.NULL)
-                    .toString(),
-            )
+            throw lastError ?: IOException("下载失败")
         } catch (e: SegmentedDownloader.Cancelled) {
             finishAborted(task)
         } catch (e: Exception) {
@@ -282,6 +295,58 @@ object DownloadEngine {
                 JSONObject().put("state", "error").put("name", task.name).put("error", message).toString(),
             )
         }
+    }
+
+    /** Segmented when the server allows it, single stream otherwise. */
+    private fun attempt(task: Task, token: String?, url: String, temp: File, cancelled: AtomicBoolean) {
+        val base = baseRequest(task, url, token)
+        if (FeatureFlags.isEnabled(app, FeatureFlags.ACCEL)) {
+            val probe = SegmentedDownloader.probe(segmentedClient, base)
+            if (probe != null) {
+                try {
+                    segmented(task, base, probe, temp, cancelled)
+                    return
+                } catch (e: SegmentedDownloader.RestartRequired) {
+                    resetProgress(task, temp)
+                } catch (e: ExecutionException) {
+                    if (e.cause is SegmentedDownloader.RestartRequired) {
+                        resetProgress(task, temp)
+                    } else {
+                        throw e
+                    }
+                }
+            }
+        }
+        single(task, base, temp, cancelled)
+    }
+
+    /**
+     * URLs to try in order. Anonymous public downloads may start with a mirror;
+     * a mirror failure falls through to GitHub itself. Token requests are never
+     * sent to a third party.
+     */
+    private fun candidates(url: String, token: String?): List<String> {
+        if (token != null) return listOf(url)
+        val out = mutableListOf<String>()
+        val custom = FeatureFlags.mirror(app)
+        if (custom.isNotEmpty()) {
+            mirrorUrl(custom, url)?.let { out.add(it) }
+        } else if (FeatureFlags.mirrorAuto(app)) {
+            for (prefix in BUILTIN_MIRRORS) {
+                mirrorUrl(prefix, url)?.let { out.add(it) }
+            }
+        }
+        out.add(url)
+        return out
+    }
+
+    private fun mirrorUrl(prefix: String, url: String): String? {
+        val eligible = url.startsWith("https://github.com/") ||
+            url.startsWith("https://codeload.github.com/") ||
+            url.startsWith("https://raw.githubusercontent.com/")
+        if (!eligible) return null
+        val normalized = if (prefix.endsWith("/")) prefix else "$prefix/"
+        return normalized + url
     }
 
     private fun finishAborted(task: Task) {
@@ -317,7 +382,7 @@ object DownloadEngine {
         task.segments = plan.size
         resolveName(task, probe.disposition, probe.contentType)
         SegmentedDownloader.download(
-            client,
+            segmentedClient,
             base,
             probe,
             plan,
@@ -445,32 +510,15 @@ object DownloadEngine {
         }
     }
 
-    private fun baseRequest(task: Task, token: String?): Request {
+    private fun baseRequest(task: Task, url: String, token: String?): Request {
         val builder = Request.Builder()
-            .url(publicUrl(task.url, token))
+            .url(url)
             .header("User-Agent", "GitHub Mobile/${BuildConfig.VERSION_NAME} Android")
             .header("Accept", task.accept.ifBlank { "application/octet-stream" })
             .header("Accept-Encoding", "identity")
             .header("X-GitHub-Api-Version", "2022-11-28")
         if (token != null) builder.header("Authorization", "Bearer $token")
         return builder.build()
-    }
-
-    /**
-     * Anonymous transfers of public GitHub content may go through the optional
-     * mirror prefix. Authenticated requests never do: a mirror cannot be
-     * trusted with the token and would not forward it.
-     */
-    private fun publicUrl(url: String, token: String?): String {
-        if (token != null) return url
-        val prefix = FeatureFlags.mirror(app)
-        if (prefix.isEmpty()) return url
-        val eligible = url.startsWith("https://github.com/") ||
-            url.startsWith("https://codeload.github.com/") ||
-            url.startsWith("https://raw.githubusercontent.com/")
-        if (!eligible) return url
-        val normalized = if (prefix.endsWith("/")) prefix else "$prefix/"
-        return normalized + url
     }
 
     private fun resolveName(task: Task, disposition: String?, contentType: String?) {
@@ -624,5 +672,11 @@ object DownloadEngine {
     private fun hostState(): HostState = HostState.fromJson(
         prefs.getString("host_state", null),
         HostState(mappingId = HostConfig.defaultMappingId),
+    )
+
+    /** Public mirrors consulted first for anonymous downloads; each failure falls back. */
+    private val BUILTIN_MIRRORS = listOf(
+        "https://ghproxy.net/",
+        "https://gh-proxy.com/",
     )
 }

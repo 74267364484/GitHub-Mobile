@@ -17,6 +17,7 @@ object FeatureFlags {
     private const val PREFS = "octodeck"
     private const val SEGMENTS = "accel_segments"
     private const val MIRROR = "download_mirror"
+    private const val MIRROR_AUTO = "download_mirror_auto"
 
     fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -38,7 +39,7 @@ object FeatureFlags {
         prefs(context).edit().putInt(SEGMENTS, value.coerceIn(1, 8)).apply()
     }
 
-    /** Optional download mirror prefix, e.g. "https://ghproxy.net/". Empty means direct. */
+    /** Optional download mirror prefix, e.g. "https://ghproxy.net/". Empty means automatic. */
     fun mirror(context: Context): String = prefs(context).getString(MIRROR, "")?.trim().orEmpty()
 
     fun setMirror(context: Context, value: String) {
@@ -50,6 +51,17 @@ object FeatureFlags {
         prefs(context).edit().putString(MIRROR, clean).apply()
     }
 
+    /**
+     * When enabled, anonymous public downloads try the built-in mirrors first and
+     * fall back to GitHub when a mirror fails. Requests that carry the user's
+     * token never use a mirror.
+     */
+    fun mirrorAuto(context: Context): Boolean = prefs(context).getBoolean(MIRROR_AUTO, true)
+
+    fun setMirrorAuto(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(MIRROR_AUTO, value).apply()
+    }
+
     fun toJson(context: Context): String = JSONObject().apply {
         put(ACCEL, isEnabled(context, ACCEL))
         put(KEEPALIVE, isEnabled(context, KEEPALIVE))
@@ -57,6 +69,7 @@ object FeatureFlags {
         put(FLOATING, isEnabled(context, FLOATING))
         put("segments", segments(context))
         put("mirror", mirror(context))
+        put("mirrorAuto", mirrorAuto(context))
         put("overlayGranted", android.provider.Settings.canDrawOverlays(context))
         put("ignoringBatteryOptimizations", isIgnoringBatteryOptimizations(context))
     }.toString()

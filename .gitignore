@@ -18,3 +18,5 @@ snapshot/.cache/
 !android/keystore/github-mobile-debug.keystore
 
 android/.kotlin/
+
+.toolcache/

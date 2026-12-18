@@ -13,7 +13,7 @@ import { invalidateCache, loadDemoData, refreshDemo } from '../lib/api'
 import {
   isNative, nativeChooseDownloadDir, nativeDownloadDir, nativeOpenLinkSettings,
   nativeFeatures, nativeSetFeature, nativeSetAccelSegments, nativeSetDownloadMirror,
-  nativeRequestOverlayPermission, nativeRequestIgnoreBatteryOptimizations,
+  nativeSetDownloadMirrorAuto, nativeRequestOverlayPermission, nativeRequestIgnoreBatteryOptimizations,
   type DownloadDirInfo, type NativeFeatures,
 } from '../lib/native'
 import { dispatchOpenUrl, openGithubPage } from '../lib/deeplink'
@@ -109,7 +109,7 @@ export function AppSettingsPage() {
     <div className="settings-page app-settings">
       <div className="page-heading">
         <h1>设置</h1>
-        <span className="page-heading-sub">GitHub Mobile v7.0.2</span>
+        <span className="page-heading-sub">GitHub Mobile v7.0.3</span>
       </div>
 
       <div className="settings-layout">
@@ -267,7 +267,19 @@ export function AppSettingsPage() {
                       <Toggle checked={features.floating_window} onChange={(v) => toggleFeature('floating_window', v)} label="悬浮控制台" />
                     </div>
                     <div className="settings-mirror">
-                      <label className="settings-label" htmlFor="mirror-input">下载镜像（可选）</label>
+                      <div className="data-row">
+                        <span className="data-label"><Octicon name="globe" size={14} /> 公开下载自动镜像</span>
+                        <Toggle
+                          checked={features.mirrorAuto !== false}
+                          onChange={(v) => {
+                            const result = nativeSetDownloadMirrorAuto(v)
+                            if (result.features) setFeatures(result.features)
+                            showToast(v ? '公开下载会先试内置镜像' : '公开下载直连 GitHub', 'success')
+                          }}
+                          label="公开下载自动镜像"
+                        />
+                      </div>
+                      <label className="settings-label" htmlFor="mirror-input">自定义镜像前缀（留空则用内置列表）</label>
                       <div className="token-row">
                         <input
                           id="mirror-input"
@@ -285,7 +297,7 @@ export function AppSettingsPage() {
                             const result = nativeSetDownloadMirror(mirror)
                             if (result.features) setFeatures(result.features)
                             setMirror(result.features?.mirror ?? mirror)
-                            showToast(result.ok ? (mirror.trim() ? '镜像已启用' : '已改为直连') : (result.message || '镜像地址无效'), result.ok ? 'success' : 'error')
+                            showToast(result.ok ? (mirror.trim() ? '已改用自定义镜像' : '已改为内置镜像列表') : (result.message || '镜像地址无效'), result.ok ? 'success' : 'error')
                           }}
                         >
                           保存
@@ -296,15 +308,15 @@ export function AppSettingsPage() {
                             setMirror('')
                             const result = nativeSetDownloadMirror('')
                             if (result.features) setFeatures(result.features)
-                            showToast('已改为直连下载', 'success')
+                            showToast('已改为内置镜像列表', 'success')
                           }}
                         >
-                          直连
+                          重置
                         </Button>
                       </div>
                       <p className="form-hint">
-                        只影响<strong>未登录时的公开下载</strong>（Release 附件、源码包、Raw 文件），带令牌的请求始终直连，不会把令牌发给镜像。
-                        镜像由第三方提供，可能随时失效；填前缀（以 <code>/</code> 结尾更稳妥），例如 <code>https://ghproxy.net/</code>。
+                        只影响<strong>未登录时的公开下载</strong>（Release 附件、源码包、Raw）。镜像失败会自动回退到 GitHub 直连；
+                        带令牌的请求永远直连，不会把令牌交给第三方。镜像由第三方提供，可能随时失效。
                       </p>
                     </div>
                     <div className="settings-button-row">
@@ -565,7 +577,7 @@ export function AppSettingsPage() {
               <div className="about-app-head">
                 <span className="about-app-logo"><Octicon name="mark-github" size={40} /></span>
                 <div>
-                  <h3>GitHub Mobile <span className="about-version">v7.0.2</span></h3>
+                  <h3>GitHub Mobile <span className="about-version">v7.0.3</span></h3>
                   <p>与 GitHub 网页同构的 Android 客户端，内置可切换的 Host 映射。</p>
                 </div>
               </div>

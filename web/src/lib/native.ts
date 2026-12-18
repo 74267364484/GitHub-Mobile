@@ -25,6 +25,7 @@ export interface NativeBridge {
   setFeature?(key: string, enabled: boolean): string
   setAccelSegments?(value: number): string
   setDownloadMirror?(prefix: string): string
+  setDownloadMirrorAuto?(enabled: boolean): string
   requestOverlayPermission?(): void
   requestIgnoreBatteryOptimizations?(): void
   deviceCode?(id: string, clientId: string, scope: string): void
@@ -217,6 +218,7 @@ export interface NativeFeatures {
   floating_window: boolean
   segments: number
   mirror?: string
+  mirrorAuto?: boolean
   overlayGranted: boolean
   ignoringBatteryOptimizations: boolean
 }
@@ -245,6 +247,14 @@ export function nativeSetAccelSegments(value: number): void {
 export function nativeSetDownloadMirror(prefix: string): { ok: boolean; features?: NativeFeatures; message?: string } {
   try {
     return JSON.parse(window.OctoDeck?.setDownloadMirror?.(prefix) || '{"ok":false}')
+  } catch {
+    return { ok: false }
+  }
+}
+
+export function nativeSetDownloadMirrorAuto(enabled: boolean): { ok: boolean; features?: NativeFeatures; message?: string } {
+  try {
+    return JSON.parse(window.OctoDeck?.setDownloadMirrorAuto?.(enabled) || '{"ok":false}')
   } catch {
     return { ok: false }
   }
