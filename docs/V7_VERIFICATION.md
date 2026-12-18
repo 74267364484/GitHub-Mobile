@@ -1,5 +1,15 @@
 # V7 验证说明
 
+## 7.0.1 已验证
+
+- 构建级：`npx tsc --noEmit`、`vite build`、JVM 单测 13 项、`assembleDebug` 全部通过。
+- CI（GitHub Actions，ubuntu runner 带 KVM）：`build` 与 `emulator-smoke` 两个 job 均通过。模拟器为 Android 14（API 34，Pixel 6），APK 安装成功，`MainActivity` 启动并保持前台，`https://github.com/sindresorhus/awesome` 与 `githubmobile://login` 两个深链均被应用内处理，未出现崩溃。
+- 冒烟截图：[v701-emulator-smoke.png](screenshots/v701-emulator-smoke.png)，可见版本号 `GitHub Mobile v7.0.1`。
+- 前端实跑：无头 Chromium 加载 APK 内同一份前端产物，登录页正常渲染，页脚为 v7.0.1，无错误边界。
+- 产物：`GitHubMobile-7.0.1.apk`，4,303,477 字节，SHA-256 `b105e79b54737ba69a4f2b3b6987f762a503567f2655769ceb2c7949784dd4a2`，已随 Release v7.0.1 发布。
+
+以下改动中的下载链路、开关同步与链接接管行为建议在真机/模拟器上人工复核。
+
 ## 7.0.1 改动（缺陷修复）
 
 - 下载引擎化：断点续传、任务持久化、事件重放、托盘取消；分段响应校验 `Content-Range`/ETag，越界或长度变化时整体重下并回退单连接。
