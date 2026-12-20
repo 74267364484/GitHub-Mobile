@@ -15,7 +15,7 @@ export interface NativeBridge {
   openWebSheet?(url: string): void
   openLinkSettings?(): void
   markReady?(): void
-  startDownload?(id: string, url: string, filename: string, accept: string): void
+  startDownload?(id: string, url: string, filename: string, accept: string, fallback?: string): void
   cancelDownload?(id: string): void
   requestDownloadState?(): void
   getDownloadDir?(): string
@@ -26,6 +26,7 @@ export interface NativeBridge {
   setAccelSegments?(value: number): string
   setDownloadMirror?(prefix: string): string
   setDownloadMirrorAuto?(enabled: boolean): string
+  setMirrorSource?(id: string): string
   requestOverlayPermission?(): void
   requestIgnoreBatteryOptimizations?(): void
   deviceCode?(id: string, clientId: string, scope: string): void
@@ -219,6 +220,9 @@ export interface NativeFeatures {
   segments: number
   mirror?: string
   mirrorAuto?: boolean
+  mirrorIndex?: number
+  mirrorName?: string
+  mirrorSources?: string[]
   overlayGranted: boolean
   ignoringBatteryOptimizations: boolean
 }
@@ -255,6 +259,14 @@ export function nativeSetDownloadMirror(prefix: string): { ok: boolean; features
 export function nativeSetDownloadMirrorAuto(enabled: boolean): { ok: boolean; features?: NativeFeatures; message?: string } {
   try {
     return JSON.parse(window.OctoDeck?.setDownloadMirrorAuto?.(enabled) || '{"ok":false}')
+  } catch {
+    return { ok: false }
+  }
+}
+
+export function nativeSetMirrorSource(id: string): { ok: boolean; features?: NativeFeatures; message?: string } {
+  try {
+    return JSON.parse(window.OctoDeck?.setMirrorSource?.(id) || '{"ok":false}')
   } catch {
     return { ok: false }
   }

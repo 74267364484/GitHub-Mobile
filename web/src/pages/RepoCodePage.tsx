@@ -25,6 +25,7 @@ import { useApi } from '../lib/hooks'
 import { gh, invalidateCache, loadImage } from '../lib/api'
 import { copyText } from '../lib/clipboard'
 import { startDownload } from '../lib/downloads'
+import { mirrorCloneUrl } from '../lib/mirror'
 import {
   b64DecodeUnicode, compact, formatBytes, languagePercent, languageColor,
   timeAgo, firstLine, relativeLevel,
@@ -325,6 +326,13 @@ export function RepoCodePage({
                   <span className="clone-kind">SSH</span>
                   <code>git@github.com:{full}.git</code>
                   <button className="clone-copy" onClick={() => copy(`git@github.com:${full}.git`, 'SSH 克隆地址已复制')} aria-label="复制 SSH 克隆地址">
+                    <Octicon name="copy" size={16} />
+                  </button>
+                </div>
+                <div className="clone-row">
+                  <span className="clone-kind">镜像</span>
+                  <code>{mirrorCloneUrl(full)}</code>
+                  <button className="clone-copy" onClick={() => copy(mirrorCloneUrl(full), '镜像克隆地址已复制')} aria-label="复制镜像克隆地址">
                     <Octicon name="copy" size={16} />
                   </button>
                 </div>

@@ -42,6 +42,7 @@ class FloatingControlService : Service() {
     private var expanded = false
     private var params: WindowManager.LayoutParams? = null
     private val switches = mutableListOf<Pair<String, Switch>>()
+    private var mirrorLabel: TextView? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -155,6 +156,21 @@ class FloatingControlService : Service() {
             setTextColor(Color.parseColor("#1F2328"))
         })
         panelView.addView(switchRow("令牌加速下载", FeatureFlags.ACCEL))
+        panelView.addView(switchRow("镜像加速下载", FeatureFlags.MIRROR_AUTO_KEY))
+        mirrorLabel = TextView(this).apply {
+            text = mirrorText()
+            textSize = 12f
+            setTextColor(Color.parseColor("#0969DA"))
+            setPadding(0, dp(4), 0, 0)
+            setOnClickListener {
+                if (!FeatureFlags.mirrorAuto(this@FloatingControlService)) return@setOnClickListener
+                if (FeatureFlags.mirror(this@FloatingControlService).isNotEmpty()) return@setOnClickListener
+                val next = (FeatureFlags.mirrorIndex(this@FloatingControlService) + 1) % FeatureFlags.MIRRORS.size
+                FeatureFlags.setMirrorIndex(this@FloatingControlService, next)
+                text = mirrorText()
+            }
+        }
+        panelView.addView(mirrorLabel)
         panelView.addView(switchRow("后台下载保活", FeatureFlags.KEEPALIVE))
         panelView.addView(switchRow("GitHub 链接接管", FeatureFlags.LINKS))
         panelView.addView(switchRow("显示悬浮窗口", FeatureFlags.FLOATING))
@@ -222,6 +238,12 @@ class FloatingControlService : Service() {
             val current = FeatureFlags.isEnabled(this, key)
             if (sw.isChecked != current) sw.isChecked = current
         }
+        mirrorLabel?.text = mirrorText()
+    }
+
+    private fun mirrorText(): String {
+        val name = FeatureFlags.mirrorName(this)
+        return if (name == "直连") "加速源：直连（点按切换）" else "加速源：$name（点按切换）"
     }
 
     private fun clampX(value: Int): Int {
@@ -251,6 +273,7 @@ class FloatingControlService : Service() {
             isChecked = FeatureFlags.isEnabled(this@FloatingControlService, key)
             setOnCheckedChangeListener { _, checked ->
                 FeatureFlags.set(this@FloatingControlService, key, checked)
+                if (key == FeatureFlags.MIRROR_AUTO_KEY) mirrorLabel?.text = mirrorText()
                 if (key == FeatureFlags.FLOATING && !checked) stopSelf()
             }
         }

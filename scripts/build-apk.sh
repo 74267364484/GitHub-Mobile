@@ -57,7 +57,7 @@ fi
 cd "$ROOT/android"
 "$GRADLE" --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
-cp -f app/build/outputs/apk/debug/app-debug.apk "$ROOT/GitHubMobile-7.0.3.apk"
+cp -f app/build/outputs/apk/debug/app-debug.apk "$ROOT/GitHubMobile-7.1.0.apk"
 echo
-echo "APK: $ROOT/GitHubMobile-7.0.3.apk"
-ls -lh "$ROOT/GitHubMobile-7.0.3.apk"
+echo "APK: $ROOT/GitHubMobile-7.1.0.apk"
+ls -lh "$ROOT/GitHubMobile-7.1.0.apk"

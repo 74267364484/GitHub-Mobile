@@ -1,4 +1,4 @@
-import { getClientToken, getConfig, isDemoMode } from './api'
+import { getClientToken, isDemoMode } from './api'
 import { isNative, nativeCancelDownload, nativeRequestDownloadState } from './native'
 
 export type DownloadKind =
@@ -37,6 +37,8 @@ interface Target {
   url: string
   name: string
   accept: string
+  /** Authenticated fallback (API URL) used when the public/mirrored URL fails. */
+  fallback?: string
 }
 
 const items: DownloadItem[] = []
@@ -100,15 +102,19 @@ export function buildTarget(req: DownloadRequest): Target {
   switch (req.kind) {
     case 'repo-zip':
       return {
-        url: `https://api.github.com/repos/${owner}/${repo}/zipball/${encodeURIComponent(ref)}`,
+        // github.com/archive keeps the same ref semantics as zipball, and is the
+        // form mirrors accept; the API URL stays as a token fallback.
+        url: `https://github.com/${owner}/${repo}/archive/${encodeURIComponent(ref)}.zip`,
+        fallback: `https://api.github.com/repos/${owner}/${repo}/zipball/${encodeURIComponent(ref)}`,
         name: sanitize(req.filename || `${repo}-${refSafe}.zip`),
-        accept: 'application/vnd.github+json',
+        accept: '*/*',
       }
     case 'repo-tar':
       return {
-        url: `https://api.github.com/repos/${owner}/${repo}/tarball/${encodeURIComponent(ref)}`,
+        url: `https://github.com/${owner}/${repo}/archive/${encodeURIComponent(ref)}.tar.gz`,
+        fallback: `https://api.github.com/repos/${owner}/${repo}/tarball/${encodeURIComponent(ref)}`,
         name: sanitize(req.filename || `${repo}-${refSafe}.tar.gz`),
-        accept: 'application/vnd.github+json',
+        accept: '*/*',
       }
     case 'file':
       return {
@@ -117,14 +123,13 @@ export function buildTarget(req: DownloadRequest): Target {
         accept: 'application/vnd.github.raw',
       }
     case 'release-asset': {
-      // Anonymous downloads use the public URL: it redirects to the CDN and can
-      // go through an optional mirror. Signed-in downloads keep the API URL so
-      // private assets keep working with the token.
-      const authed = Boolean(getConfig()?.hasToken || getClientToken())
-      const publicUrl = req.url && /^https:\/\/github\.com\//i.test(req.url) ? req.url : ''
-      const usePublic = !authed && Boolean(publicUrl)
+      const apiUrl = `https://api.github.com/repos/${owner}/${repo}/releases/assets/${req.assetId}`
+      // The public URL redirects straight to the CDN and can be mirrored; the
+      // API URL is kept as the token fallback for private assets.
+      const usePublic = Boolean(req.url && /^https:\/\/github\.com\//i.test(req.url))
       return {
-        url: usePublic ? publicUrl : `https://api.github.com/repos/${owner}/${repo}/releases/assets/${req.assetId}`,
+        url: usePublic ? req.url! : apiUrl,
+        fallback: usePublic ? apiUrl : undefined,
         name: sanitize(req.filename || `asset-${req.assetId}`),
         accept: usePublic ? '*/*' : 'application/octet-stream',
       }
@@ -169,7 +174,7 @@ export function startDownload(req: DownloadRequest): DownloadItem {
     item.state = 'downloading'
     emit()
     try {
-      window.OctoDeck?.startDownload?.(item.id, target.url, target.name, target.accept)
+      window.OctoDeck?.startDownload?.(item.id, target.url, target.name, target.accept, target.fallback || '')
     } catch (e) {
       fail(item, e instanceof Error ? e.message : '原生下载启动失败')
     }

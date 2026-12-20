@@ -177,6 +177,16 @@ class OctoBridge(
         return JSONObject().put("ok", true).put("features", JSONObject(FeatureFlags.toJson(context))).toString()
     }
 
+    /** 切换内置镜像源（按 id、名称或下标）。 */
+    @JavascriptInterface
+    fun setMirrorSource(id: String): String {
+        val index = FeatureFlags.MIRRORS.indexOfFirst { it.id == id || it.name == id }
+            .takeIf { it >= 0 }
+            ?: (id.toIntOrNull() ?: 0)
+        FeatureFlags.setMirrorIndex(context, index)
+        return JSONObject().put("ok", true).put("features", JSONObject(FeatureFlags.toJson(context))).toString()
+    }
+
     @JavascriptInterface
     fun setFloatingWindow(enabled: Boolean) {
         if (enabled) {
@@ -618,7 +628,7 @@ class OctoBridge(
     // ---------------- downloads (forwarded to DownloadEngine) ----------------
 
     /** MainActivity 注入：没有保存过目录时，弹一次系统目录选择器。 */
-    var askDownloadTree: ((String, String, String, String) -> Unit)? = null
+    var askDownloadTree: ((String, String, String, String, String) -> Unit)? = null
 
     /** MainActivity 注入：下载开始时请求通知权限（Android 13+）。 */
     var onDownloadRequested: (() -> Unit)? = null
@@ -659,7 +669,7 @@ class OctoBridge(
     }
 
     @JavascriptInterface
-    fun startDownload(id: String, url: String, filename: String, accept: String) {
+    fun startDownload(id: String, url: String, filename: String, accept: String, fallback: String) {
         val uri = Uri.parse(url)
         if (uri.scheme != "https" || !DownloadFiles.allowedDownloadHost(uri.host.orEmpty())) {
             emitDownload(id, JSONObject().put("state", "error").put("error", "下载域名不在白名单").toString())
@@ -671,7 +681,7 @@ class OctoBridge(
             // The app is foreground here, so the foreground service can start
             // even on Android 12+ where background starts are rejected.
             onDownloadRequested?.invoke()
-            DownloadEngine.start(context, id, url, name, accept, saved)
+            DownloadEngine.start(context, id, url, name, accept, saved, fallback)
             return
         }
         val ask = askDownloadTree
@@ -681,15 +691,21 @@ class OctoBridge(
             // foreground, and starting a foreground service there is rejected.
             DownloadService.start(context.applicationContext)
             try {
-                ask(id, url, name, accept)
+                ask(id, url, name, accept, fallback)
             } catch (e: Exception) {
                 DownloadService.sync(context.applicationContext)
                 emitDownload(id, JSONObject().put("state", "error").put("error", e.message ?: "无法打开文件夹选择器").toString())
             }
         } else {
             onDownloadRequested?.invoke()
-            DownloadEngine.start(context, id, url, name, accept, null)
+            DownloadEngine.start(context, id, url, name, accept, null, fallback)
         }
+    }
+
+    /** 兼容旧调用：没有 API 备用地址。 */
+    @JavascriptInterface
+    fun startDownload(id: String, url: String, filename: String, accept: String) {
+        startDownload(id, url, filename, accept, "")
     }
 
     /** Web 侧取消：中断传输并丢弃已下载的字节。 */
@@ -709,12 +725,12 @@ class OctoBridge(
         emitDownload(id, JSONObject().put("state", "cancelled").toString())
     }
 
-    fun startDownloadToDefault(id: String, url: String, filename: String, accept: String) {
-        DownloadEngine.start(context, id, url, filename, accept, null)
+    fun startDownloadToDefault(id: String, url: String, filename: String, accept: String, fallback: String = "") {
+        DownloadEngine.start(context, id, url, filename, accept, null, fallback)
     }
 
-    fun startDownloadToTree(id: String, url: String, filename: String, accept: String, tree: Uri) {
-        DownloadEngine.start(context, id, url, filename, accept, tree)
+    fun startDownloadToTree(id: String, url: String, filename: String, accept: String, tree: Uri, fallback: String = "") {
+        DownloadEngine.start(context, id, url, filename, accept, tree, fallback)
     }
 
     private fun emitDownload(id: String, payload: String) {

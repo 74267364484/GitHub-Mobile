@@ -2,6 +2,15 @@
 
 本项目的版本变更记录。安装包与详细说明见 [Releases](https://github.com/74267364484/GitHub-Mobile/releases)。
 
+## 7.1.0
+
+- **镜像接管所有下载入口**：Release 附件、`archive` 源码包（zip/tar.gz）在应用内下载时，URL 会先改写成镜像地址（`https://gh-proxy.com/https://github.com/.../archive/refs/heads/main.zip`），失败按顺序尝试其他镜像，最后回退 GitHub 直连或带令牌的 API 地址。登录状态同样优先走镜像，但**永不把令牌发给镜像**。
+- **多镜像源**：内置 `gh-proxy.com`、`ghproxy.net` 两个加速源，可一键切换；也支持自定义前缀。任一源失败会自动切换下一个。
+- **悬浮窗开关**：悬浮控制台新增「镜像加速下载」开关与「加速源：xxx（点按切换）」一行，不用进设置就能开关和换源，状态与设置页实时同步。
+- **Code 弹窗镜像克隆地址**：仓库「代码」弹窗新增一行镜像 clone 地址，形如 `https://gh-proxy.com/https://github.com/owner/repo.git`，可一键复制，clone 时不再卡在跨境链路上。
+- **下载 URL 迁移**：源码包改用 `github.com/{owner}/{repo}/archive/{ref}.zip|tar.gz`，Release 附件改用 `browser_download_url`，两者才能被镜像与分段同时接管；私有资产仍以 API 地址作为令牌回退。
+- 版本 7.1.0 / versionCode 710，签名不变。
+
 ## 7.0.3
 
 - **分段下载改成真并发**：GitHub 的 CDN 支持 HTTP/2，之前 8 个 Range 请求其实是同一条 TCP 连接上的 8 个流，共用拥塞窗口，丢包时几乎没有加速。现在分段传输强制 HTTP/1.1，每段一条独立连接（连接池 32），并发段数才真正变成带宽。

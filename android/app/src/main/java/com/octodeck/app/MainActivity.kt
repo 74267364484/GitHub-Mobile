@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
 
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    private data class PendingDownload(val id: String, val url: String, val name: String, val accept: String)
+    private data class PendingDownload(val id: String, val url: String, val name: String, val accept: String, val fallback: String)
 
     private val pickDownloadTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val pending = pendingDownload
@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences("octodeck", MODE_PRIVATE).edit().putString("download_tree", uri.toString()).apply()
         if (pending != null) {
             ensureNotificationPermission()
-            bridge.startDownloadToTree(pending.id, pending.url, pending.name, pending.accept, uri)
+            bridge.startDownloadToTree(pending.id, pending.url, pending.name, pending.accept, uri, pending.fallback)
         }
         if (dirId != null) {
             bridge.resolveDownloadDir(dirId, uri)
@@ -119,14 +119,14 @@ class MainActivity : ComponentActivity() {
         HostConfig.load(this)
         setupWebView()
         bridge = OctoBridge(this, webView) { theme -> applyTheme(theme) }
-        bridge.askDownloadTree = { id, url, name, accept ->
+        bridge.askDownloadTree = { id, url, name, accept, fallback ->
             runOnUiThread {
-                pendingDownload = PendingDownload(id, url, name, accept)
+                pendingDownload = PendingDownload(id, url, name, accept, fallback)
                 try {
                     pickDownloadTree.launch(null)
                 } catch (e: Exception) {
                     pendingDownload = null
-                    bridge.startDownloadToDefault(id, url, name, accept)
+                    bridge.startDownloadToDefault(id, url, name, accept, fallback)
                 }
             }
         }

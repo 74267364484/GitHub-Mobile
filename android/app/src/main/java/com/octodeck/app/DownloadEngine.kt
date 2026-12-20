@@ -51,6 +51,7 @@ object DownloadEngine {
         var name: String,
         val accept: String,
         val tree: String?,
+        val fallback: String? = null,
         var total: Long = 0,
         var etag: String? = null,
         var segments: Int = 1,
@@ -138,7 +139,15 @@ object DownloadEngine {
 
     fun hasResumable(): Boolean = initialized && tasks.isNotEmpty()
 
-    fun start(context: Context, id: String, url: String, name: String, accept: String, tree: Uri?) {
+    fun start(
+        context: Context,
+        id: String,
+        url: String,
+        name: String,
+        accept: String,
+        tree: Uri?,
+        fallback: String? = null,
+    ) {
         init(context)
         val uri = Uri.parse(url)
         if (uri.scheme != "https" || !DownloadFiles.allowedDownloadHost(uri.host.orEmpty())) {
@@ -151,6 +160,7 @@ object DownloadEngine {
             name = DownloadFiles.sanitizeName(name).ifBlank { "download" },
             accept = accept,
             tree = tree?.toString(),
+            fallback = fallback?.takeIf { it.isNotBlank() },
         )
         tasks[id] = task
         persist()
@@ -246,10 +256,10 @@ object DownloadEngine {
             temp.parentFile?.mkdirs()
 
             var lastError: Exception? = null
-            for (url in candidates(task.url, token)) {
+            for (candidate in candidates(task, token)) {
                 if (cancelled.get()) throw SegmentedDownloader.Cancelled()
                 try {
-                    attempt(task, token, url, temp, cancelled)
+                    attempt(task, candidate.token, candidate.url, temp, cancelled)
                     val size = temp.length()
                     val saved = save(task, temp)
                     temp.delete()
@@ -322,29 +332,38 @@ object DownloadEngine {
 
     /**
      * URLs to try in order. Anonymous public downloads may start with a mirror;
-     * a mirror failure falls through to GitHub itself. Token requests are never
-     * sent to a third party.
+     * a mirror failure falls through to the next source and finally to GitHub
+     * itself. Token requests are never sent to a third party.
      */
-    private fun candidates(url: String, token: String?): List<String> {
-        if (token != null) return listOf(url)
-        val out = mutableListOf<String>()
-        val custom = FeatureFlags.mirror(app)
-        if (custom.isNotEmpty()) {
-            mirrorUrl(custom, url)?.let { out.add(it) }
-        } else if (FeatureFlags.mirrorAuto(app)) {
-            for (prefix in BUILTIN_MIRRORS) {
-                mirrorUrl(prefix, url)?.let { out.add(it) }
+    private fun candidates(task: Task, token: String?): List<Candidate> {
+        val out = LinkedHashSet<Candidate>()
+        if (isMirrorEligible(task.url)) {
+            for (prefix in FeatureFlags.mirrorCandidates(app)) {
+                mirrorUrl(prefix, task.url)?.let { out.add(Candidate(it, null)) }
             }
         }
-        out.add(url)
-        return out
+        // Public GitHub URLs do not get the Authorization header: GitHub's web
+        // endpoints do not reliably accept it, and private content falls back to
+        // the API URL below.
+        out.add(Candidate(task.url, if (isApiUrl(task.url)) token else null))
+        val fallback = task.fallback
+        if (!fallback.isNullOrBlank() && fallback != task.url) {
+            out.add(Candidate(fallback, token))
+        }
+        return out.toList()
     }
 
-    private fun mirrorUrl(prefix: String, url: String): String? {
-        val eligible = url.startsWith("https://github.com/") ||
+    private data class Candidate(val url: String, val token: String?)
+
+    private fun isApiUrl(url: String): Boolean = url.startsWith("https://api.github.com/")
+
+    private fun isMirrorEligible(url: String): Boolean =
+        url.startsWith("https://github.com/") ||
             url.startsWith("https://codeload.github.com/") ||
             url.startsWith("https://raw.githubusercontent.com/")
-        if (!eligible) return null
+
+    private fun mirrorUrl(prefix: String, url: String): String? {
+        if (!isMirrorEligible(url)) return null
         val normalized = if (prefix.endsWith("/")) prefix else "$prefix/"
         return normalized + url
     }
@@ -624,6 +643,7 @@ object DownloadEngine {
                     .put("name", task.name)
                     .put("accept", task.accept)
                     .put("tree", task.tree ?: JSONObject.NULL)
+                    .put("fallback", task.fallback ?: JSONObject.NULL)
                     .put("total", task.total)
                     .put("etag", task.etag ?: JSONObject.NULL)
                     .put("segments", task.segments)
@@ -660,6 +680,7 @@ object DownloadEngine {
                 name = obj.optString("name", "download").ifBlank { "download" },
                 accept = obj.optString("accept", ""),
                 tree = if (obj.isNull("tree")) null else obj.optString("tree", "").ifBlank { null },
+                fallback = if (obj.isNull("fallback")) null else obj.optString("fallback", "").ifBlank { null },
                 total = obj.optLong("total", 0),
                 etag = if (obj.isNull("etag")) null else obj.optString("etag", "").ifBlank { null },
                 segments = segments,
@@ -674,9 +695,4 @@ object DownloadEngine {
         HostState(mappingId = HostConfig.defaultMappingId),
     )
 
-    /** Public mirrors consulted first for anonymous downloads; each failure falls back. */
-    private val BUILTIN_MIRRORS = listOf(
-        "https://ghproxy.net/",
-        "https://gh-proxy.com/",
-    )
 }

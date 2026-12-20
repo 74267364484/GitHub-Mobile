@@ -13,8 +13,8 @@ import { invalidateCache, loadDemoData, refreshDemo } from '../lib/api'
 import {
   isNative, nativeChooseDownloadDir, nativeDownloadDir, nativeOpenLinkSettings,
   nativeFeatures, nativeSetFeature, nativeSetAccelSegments, nativeSetDownloadMirror,
-  nativeSetDownloadMirrorAuto, nativeRequestOverlayPermission, nativeRequestIgnoreBatteryOptimizations,
-  type DownloadDirInfo, type NativeFeatures,
+  nativeSetDownloadMirrorAuto, nativeSetMirrorSource, nativeRequestOverlayPermission,
+  nativeRequestIgnoreBatteryOptimizations, type DownloadDirInfo, type NativeFeatures,
 } from '../lib/native'
 import { dispatchOpenUrl, openGithubPage } from '../lib/deeplink'
 import { copyText } from '../lib/clipboard'
@@ -109,7 +109,7 @@ export function AppSettingsPage() {
     <div className="settings-page app-settings">
       <div className="page-heading">
         <h1>设置</h1>
-        <span className="page-heading-sub">GitHub Mobile v7.0.3</span>
+        <span className="page-heading-sub">GitHub Mobile v7.1.0</span>
       </div>
 
       <div className="settings-layout">
@@ -279,6 +279,20 @@ export function AppSettingsPage() {
                           label="公开下载自动镜像"
                         />
                       </div>
+                      <label className="settings-label">内置加速源</label>
+                      <select
+                        className="form-input"
+                        value={features.mirrorIndex ?? 0}
+                        onChange={(e) => {
+                          const result = nativeSetMirrorSource(String(e.target.value))
+                          if (result.features) setFeatures(result.features)
+                          showToast(`加速源已切换为 ${result.features?.mirrorName || '内置源'}`, 'success')
+                        }}
+                      >
+                        {(features.mirrorSources || ['gh-proxy', 'ghproxy.net']).map((name, i) => (
+                          <option key={`${name}-${i}`} value={i}>{name}</option>
+                        ))}
+                      </select>
                       <label className="settings-label" htmlFor="mirror-input">自定义镜像前缀（留空则用内置列表）</label>
                       <div className="token-row">
                         <input
@@ -577,7 +591,7 @@ export function AppSettingsPage() {
               <div className="about-app-head">
                 <span className="about-app-logo"><Octicon name="mark-github" size={40} /></span>
                 <div>
-                  <h3>GitHub Mobile <span className="about-version">v7.0.3</span></h3>
+                  <h3>GitHub Mobile <span className="about-version">v7.1.0</span></h3>
                   <p>与 GitHub 网页同构的 Android 客户端，内置可切换的 Host 映射。</p>
                 </div>
               </div>

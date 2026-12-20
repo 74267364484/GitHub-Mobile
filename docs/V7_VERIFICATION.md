@@ -1,5 +1,13 @@
 # V7 验证说明
 
+## 7.1.0 改动（镜像加速）
+
+- 下载 URL 先改写成镜像前缀（Release 附件、archive 源码包），失败按序切换其他镜像，最后回退直连/令牌 API。
+- 内置 `gh-proxy.com`、`ghproxy.net` 两个源，支持自定义前缀；登录状态下也优先镜像，但令牌绝不发给镜像。
+- 悬浮控制台新增「镜像加速下载」开关与加速源切换行。
+- 仓库 Code 弹窗新增镜像 clone 地址（`https://gh-proxy.com/https://github.com/owner/repo.git`）。
+- 版本 7.1.0 / versionCode 710。
+
 ## 7.0.3 改动（下载提速）
 
 - 分段传输强制 HTTP/1.1：每段独立 TCP 连接，真正叠加带宽；连接池 32。

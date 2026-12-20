@@ -302,7 +302,7 @@ export function AuthPage() {
         </div>
 
         <div className="auth-foot">
-          <span>GitHub Mobile v7.0.3</span>
+          <span>GitHub Mobile v7.1.0</span>
           <span>·</span>
           <span>与 GitHub, Inc. 无隶属关系</span>
         </div>
