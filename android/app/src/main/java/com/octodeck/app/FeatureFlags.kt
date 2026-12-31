@@ -45,10 +45,10 @@ object FeatureFlags {
         prefs(context).edit().putBoolean(key, value).apply()
     }
 
-    fun segments(context: Context): Int = prefs(context).getInt(SEGMENTS, 4).coerceIn(1, 8)
+    fun segments(context: Context): Int = prefs(context).getInt(SEGMENTS, 4).coerceIn(1, 16)
 
     fun setSegments(context: Context, value: Int) {
-        prefs(context).edit().putInt(SEGMENTS, value.coerceIn(1, 8)).apply()
+        prefs(context).edit().putInt(SEGMENTS, value.coerceIn(1, 16)).apply()
     }
 
     /** Optional download mirror prefix, e.g. "https://ghproxy.net/". Empty means automatic. */

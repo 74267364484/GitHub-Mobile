@@ -74,7 +74,7 @@ object DownloadEngine {
     private val payloads = LinkedHashMap<String, String>()
     private val payloadLock = Any()
     private val listeners = CopyOnWriteArraySet<(String, String) -> Unit>()
-    private val pool = (Executors.newFixedThreadPool(2) as ThreadPoolExecutor).apply {
+    private val pool = (Executors.newFixedThreadPool(3) as ThreadPoolExecutor).apply {
         setKeepAliveTime(30, TimeUnit.SECONDS)
         allowCoreThreadTimeOut(true)
     }
@@ -115,6 +115,13 @@ object DownloadEngine {
                 maxRequests = 64
                 maxRequestsPerHost = 64
             })
+            .build()
+    }
+
+    /** Short-timeout client used only to rank mirrors. */
+    private val raceClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .callTimeout(2500, TimeUnit.MILLISECONDS)
             .build()
     }
 
@@ -338,8 +345,11 @@ object DownloadEngine {
     private fun candidates(task: Task, token: String?): List<Candidate> {
         val out = LinkedHashSet<Candidate>()
         if (isMirrorEligible(task.url)) {
-            for (prefix in FeatureFlags.mirrorCandidates(app)) {
-                mirrorUrl(prefix, task.url)?.let { out.add(Candidate(it, null)) }
+            val mirrors = FeatureFlags.mirrorCandidates(app).mapNotNull { mirrorUrl(it, task.url) }
+            // Race the mirrors with a one-byte Range request and use the fastest
+            // responder first; dead or slow sources sink to the end.
+            for (url in rankMirrors(mirrors)) {
+                out.add(Candidate(url, null))
             }
         }
         // Public GitHub URLs do not get the Authorization header: GitHub's web
@@ -351,6 +361,42 @@ object DownloadEngine {
             out.add(Candidate(fallback, token))
         }
         return out.toList()
+    }
+
+    /** Orders mirror URLs by time-to-first-byte; failures end up last. */
+    private fun rankMirrors(urls: List<String>): List<String> {
+        if (urls.size < 2) return urls
+        val pool = Executors.newFixedThreadPool(urls.size)
+        return try {
+            val futures = urls.map { url ->
+                pool.submit<Pair<String, Long>> {
+                    val started = System.nanoTime()
+                    val ok = try {
+                        val req = Request.Builder()
+                            .url(url)
+                            .header("Range", "bytes=0-0")
+                            .header("Accept-Encoding", "identity")
+                            .header("User-Agent", "GitHub Mobile/${BuildConfig.VERSION_NAME} Android")
+                            .build()
+                        raceClient.newCall(req).execute().use { it.code == 206 || it.code == 200 }
+                    } catch (_: Exception) {
+                        false
+                    }
+                    url to if (ok) System.nanoTime() - started else Long.MAX_VALUE
+                }
+            }
+            futures.mapNotNull { future ->
+                try {
+                    future.get(3, TimeUnit.SECONDS)
+                } catch (_: Exception) {
+                    null
+                }
+            }.sortedBy { it.second }.map { it.first }.ifEmpty { urls }
+        } catch (_: Exception) {
+            urls
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     private data class Candidate(val url: String, val token: String?)

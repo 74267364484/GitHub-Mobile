@@ -17,6 +17,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.File
 import java.net.InetAddress
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -43,6 +44,9 @@ class OctoBridge(
     // Avatars are requested one by one from the page; a slow image host used to
     // occupy every API thread and made the whole app feel slow.
     private val imagePool = Executors.newFixedThreadPool(8)
+    private val avatarDir by lazy {
+        File(context.cacheDir, "avatars").apply { if (!exists()) mkdirs() }
+    }
     private val testPool = Executors.newFixedThreadPool(8)
     private val hostState = AtomicReference(loadHostState())
     private var webViewUsable = true
@@ -334,6 +338,19 @@ class OctoBridge(
     fun markReady() {
         onWebReady?.invoke()
         DownloadEngine.replay { id, payload -> emitDownload(id, payload) }
+        // Warm the TLS connection so the first API call does not pay for it.
+        io.execute {
+            try {
+                client.newCall(
+                    Request.Builder()
+                        .url("https://api.github.com/rate_limit")
+                        .head()
+                        .header("User-Agent", userAgent)
+                        .build(),
+                ).execute().close()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /** MainActivity 注入：页面 JS 就绪。 */
@@ -585,6 +602,12 @@ class OctoBridge(
                     reject(id, "图片域名不在白名单")
                     return@execute
                 }
+                // Avatars repeat on every screen; serving them from the disk
+                // cache removes a full TLS round trip per image.
+                readAvatarCache(url)?.let { bytes ->
+                    resolve(id, JSONObject().put("dataUrl", dataUrl(bytes)).toString())
+                    return@execute
+                }
                 val req = Request.Builder()
                     .url(url)
                     .header("User-Agent", "Mozilla/5.0 GitHub Mobile")
@@ -609,13 +632,58 @@ class OctoBridge(
                         reject(id, "图片过大")
                         return@execute
                     }
-                    val mime = (body.contentType()?.toString() ?: "image/png").substringBefore(';')
-                    val dataUrl = "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
-                    resolve(id, JSONObject().put("dataUrl", dataUrl).toString())
+                    writeAvatarCache(url, bytes)
+                    resolve(id, JSONObject().put("dataUrl", dataUrl(bytes)).toString())
                 }
             } catch (e: Exception) {
                 reject(id, e.message ?: "图片加载失败")
             }
+        }
+    }
+
+    private fun dataUrl(bytes: ByteArray): String {
+        val mime = sniffMime(bytes)
+        return "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    private fun sniffMime(bytes: ByteArray): String {
+        fun startsWith(vararg prefix: Int): Boolean {
+            if (bytes.size < prefix.size) return false
+            return prefix.indices.all { (bytes[it].toInt() and 0xFF) == prefix[it] }
+        }
+        return when {
+            startsWith(0x89, 0x50, 0x4E, 0x47) -> "image/png"
+            startsWith(0xFF, 0xD8) -> "image/jpeg"
+            startsWith(0x47, 0x49, 0x46) -> "image/gif"
+            bytes.size > 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" -> "image/webp"
+            else -> "image/png"
+        }
+    }
+
+    private fun avatarFile(url: String): File {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        val name = digest.joinToString("") { "%02x".format(it) }.take(40)
+        return File(avatarDir, name)
+    }
+
+    private fun readAvatarCache(url: String): ByteArray? {
+        val file = avatarFile(url)
+        if (!file.isFile) return null
+        if (System.currentTimeMillis() - file.lastModified() > AVATAR_TTL_MS) {
+            file.delete()
+            return null
+        }
+        return try {
+            file.readBytes()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeAvatarCache(url: String, bytes: ByteArray) {
+        try {
+            avatarFile(url).writeBytes(bytes)
+        } catch (_: Exception) {
         }
     }
 
@@ -784,6 +852,7 @@ class OctoBridge(
 
     companion object {
         private const val MAX_IMAGE_BYTES = 3 * 1024 * 1024
+        private const val AVATAR_TTL_MS = 7L * 24 * 60 * 60 * 1000
         private val IMAGE_HOSTS = listOf(
             "github.com",
             "avatars.githubusercontent.com",

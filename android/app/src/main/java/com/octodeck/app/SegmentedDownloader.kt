@@ -7,7 +7,6 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLongArray
-import kotlin.math.ceil
 import kotlin.math.min
 
 /**
@@ -44,7 +43,8 @@ object SegmentedDownloader {
     class RestartRequired(message: String) : Exception(message)
 
     private const val MIN_SIZE = 2L * 1024 * 1024
-    private const val MIN_SEGMENT = 1L * 1024 * 1024
+    private const val MIN_SEGMENT = 512L * 1024
+    const val MAX_SEGMENTS = 16
     private const val MAX_ATTEMPTS = 4
     private val CONTENT_RANGE = Regex("""^\s*bytes\s+(\d+)-(\d+)/(\*|\d+)\s*$""", RegexOption.IGNORE_CASE)
 
@@ -62,8 +62,9 @@ object SegmentedDownloader {
 
     fun plan(total: Long, requested: Int): List<Segment> {
         if (total <= 0) return emptyList()
-        val maxBySize = ceil(total.toDouble() / MIN_SEGMENT).toInt().coerceAtLeast(1)
-        val count = min(requested.coerceIn(1, 8), maxBySize)
+        // Integer division keeps every segment at or above the minimum size.
+        val maxBySize = (total / MIN_SEGMENT).toInt().coerceAtLeast(1)
+        val count = min(requested.coerceIn(1, MAX_SEGMENTS), maxBySize)
         val chunk = total / count
         val out = ArrayList<Segment>(count)
         var start = 0L

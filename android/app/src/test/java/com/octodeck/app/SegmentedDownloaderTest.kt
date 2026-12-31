@@ -52,9 +52,11 @@ class SegmentedDownloaderTest {
 
     @Test
     fun planRespectsMinimumSegmentSize() {
-        val plan = SegmentedDownloader.plan(2_500_000L, 8)
-        assertTrue(plan.size <= 3)
+        // 512 KB minimum per segment: a 2.5 MB file can only be split 5 ways.
+        val plan = SegmentedDownloader.plan(2_500_000L, 16)
+        assertTrue(plan.size <= 5)
         assertTrue(plan.all { it.end >= it.start })
+        assertTrue(plan.dropLast(1).all { it.end - it.start + 1 >= 512L * 1024 })
     }
 
     @Test

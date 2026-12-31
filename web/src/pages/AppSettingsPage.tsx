@@ -109,7 +109,7 @@ export function AppSettingsPage() {
     <div className="settings-page app-settings">
       <div className="page-heading">
         <h1>设置</h1>
-        <span className="page-heading-sub">GitHub Mobile v7.1.1</span>
+        <span className="page-heading-sub">GitHub Mobile v7.2.0</span>
       </div>
 
       <div className="settings-layout">
@@ -251,7 +251,7 @@ export function AppSettingsPage() {
                         value={features.segments}
                         onChange={(e) => { nativeSetAccelSegments(Number(e.target.value)); refreshFeatures() }}
                       >
-                        {[1, 2, 4, 6, 8].map((n) => <option key={n} value={n}>{n} 段</option>)}
+                        {[1, 2, 4, 6, 8, 12, 16].map((n) => <option key={n} value={n}>{n} 段</option>)}
                       </select>
                     </div>
                     <div className="data-row">
@@ -591,7 +591,7 @@ export function AppSettingsPage() {
               <div className="about-app-head">
                 <span className="about-app-logo"><Octicon name="mark-github" size={40} /></span>
                 <div>
-                  <h3>GitHub Mobile <span className="about-version">v7.1.1</span></h3>
+                  <h3>GitHub Mobile <span className="about-version">v7.2.0</span></h3>
                   <p>与 GitHub 网页同构的 Android 客户端，内置可切换的 Host 映射。</p>
                 </div>
               </div>
