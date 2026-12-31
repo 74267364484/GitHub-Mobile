@@ -22,6 +22,9 @@ object FeatureFlags {
     /** Built-in mirrors, ordered: the first one is the default. */
     val MIRRORS = listOf(
         MirrorSource("ghproxy", "gh-proxy", "https://gh-proxy.com/"),
+        MirrorSource("ghproxyorg", "gh-proxy.org", "https://gh-proxy.org/"),
+        MirrorSource("kdns", "kdns", "https://xsadwsd.kdns.fr/"),
+        MirrorSource("ednovas", "ednovas", "https://github.ednovas.xyz/"),
         MirrorSource("ghproxynet", "ghproxy.net", "https://ghproxy.net/"),
     )
 

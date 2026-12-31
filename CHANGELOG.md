@@ -2,6 +2,13 @@
 
 本项目的版本变更记录。安装包与详细说明见 [Releases](https://github.com/74267364484/GitHub-Mobile/releases)。
 
+## 7.2.2
+
+- **内置加速源从 2 个扩到 5 个**：新增 `gh-proxy.org`、`xsadwsd.kdns.fr`、`github.ednovas.xyz`，与原有 `gh-proxy.com`、`ghproxy.net` 一起自动测速排序，哪个快先走哪个。
+- **测速结果缓存 10 分钟**：以前每个下载任务都要重新探测一遍所有镜像，现在同一网络下探测一次就够，队列里连续下多个文件不再每次多等几秒。失败结果不缓存，镜像恢复后下次仍会被重新尝试。
+- 悬浮控制台的「加速源」点按循环、设置页的下拉列表都会自动带上新增的源。
+- 版本 7.2.2 / versionCode 722，签名不变，可直接覆盖安装。
+
 ## 7.2.1
 
 - **内置 OAuth App Client ID**：登录页不再要求先自己创建 OAuth App，打开就能点「使用 GitHub 账号登录」，走 GitHub 官方设备码（Device Flow）完成邮箱/密码/两步验证；Client ID 是公开标识，不是密钥，令牌仍然只保存在本机 Keystore。

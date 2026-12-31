@@ -125,6 +125,11 @@ object DownloadEngine {
             .build()
     }
 
+    /** mirror host -> (time to first byte in ns, measured at ms). */
+    private val mirrorSpeed = HashMap<String, Pair<Long, Long>>()
+
+    private const val MIRROR_SPEED_TTL_MS = 10 * 60 * 1000L
+
     // ---------------- lifecycle ----------------
 
     @Synchronized
@@ -363,40 +368,69 @@ object DownloadEngine {
         return out.toList()
     }
 
-    /** Orders mirror URLs by time-to-first-byte; failures end up last. */
+    /**
+     * Orders mirror URLs by time-to-first-byte; failures end up last.
+     *
+     * Results are cached per host for ten minutes, so a queue of downloads
+     * probes each mirror once instead of once per file. Failures are not
+     * cached: a mirror that recovers gets another chance on the next download.
+     */
     private fun rankMirrors(urls: List<String>): List<String> {
         if (urls.size < 2) return urls
-        val pool = Executors.newFixedThreadPool(urls.size)
-        return try {
-            val futures = urls.map { url ->
-                pool.submit<Pair<String, Long>> {
-                    val started = System.nanoTime()
-                    val ok = try {
-                        val req = Request.Builder()
-                            .url(url)
-                            .header("Range", "bytes=0-0")
-                            .header("Accept-Encoding", "identity")
-                            .header("User-Agent", "GitHub Mobile/${BuildConfig.VERSION_NAME} Android")
-                            .build()
-                        raceClient.newCall(req).execute().use { it.code == 206 || it.code == 200 }
-                    } catch (_: Exception) {
-                        false
-                    }
-                    url to if (ok) System.nanoTime() - started else Long.MAX_VALUE
-                }
+        val now = System.currentTimeMillis()
+        val ranked = LinkedHashMap<String, Long>()
+        val pending = ArrayList<String>()
+        for (url in urls) {
+            val cached = mirrorSpeed[mirrorKey(url)]
+            if (cached != null && now - cached.second < MIRROR_SPEED_TTL_MS) {
+                ranked[url] = cached.first
+            } else {
+                pending.add(url)
             }
-            futures.mapNotNull { future ->
-                try {
-                    future.get(3, TimeUnit.SECONDS)
-                } catch (_: Exception) {
-                    null
-                }
-            }.sortedBy { it.second }.map { it.first }.ifEmpty { urls }
-        } catch (_: Exception) {
-            urls
-        } finally {
-            pool.shutdownNow()
         }
+        if (pending.isNotEmpty()) {
+            val pool = Executors.newFixedThreadPool(pending.size)
+            try {
+                val futures = pending.map { url -> pool.submit<Pair<String, Long>> { url to probeMirror(url) } }
+                for (future in futures) {
+                    val probe = try {
+                        future.get(3, TimeUnit.SECONDS)
+                    } catch (_: Exception) {
+                        null
+                    } ?: continue
+                    ranked[probe.first] = probe.second
+                    if (probe.second != Long.MAX_VALUE) {
+                        mirrorSpeed[mirrorKey(probe.first)] = probe.second to now
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+            }
+        }
+        return ranked.entries.sortedBy { it.value }.map { it.key }.ifEmpty { urls }
+    }
+
+    /** Time to first byte for one mirror URL, or [Long.MAX_VALUE] when it fails. */
+    private fun probeMirror(url: String): Long {
+        val started = System.nanoTime()
+        val ok = try {
+            val req = Request.Builder()
+                .url(url)
+                .header("Range", "bytes=0-0")
+                .header("Accept-Encoding", "identity")
+                .header("User-Agent", "GitHub Mobile/${BuildConfig.VERSION_NAME} Android")
+                .build()
+            raceClient.newCall(req).execute().use { it.code == 206 || it.code == 200 }
+        } catch (_: Exception) {
+            false
+        }
+        return if (ok) System.nanoTime() - started else Long.MAX_VALUE
+    }
+
+    private fun mirrorKey(url: String): String = try {
+        java.net.URI(url).host ?: url
+    } catch (_: Exception) {
+        url
     }
 
     private data class Candidate(val url: String, val token: String?)

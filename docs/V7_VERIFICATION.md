@@ -1,5 +1,13 @@
 # V7 验证说明
 
+## 7.2.2 改动（更多加速源）
+
+- 内置镜像扩到 5 个：`gh-proxy.com`、`gh-proxy.org`、`xsadwsd.kdns.fr`、`github.ednovas.xyz`、`ghproxy.net`。
+- 镜像测速结果按域名缓存 10 分钟，同一网络下多次下载只探测一次；失败不缓存。
+- 版本 7.2.2 / versionCode 722。
+
+验证要点：设置 → 下载与悬浮窗 → 内置加速源应能看到 5 项；悬浮控制台点「加速源」应在 5 个源之间循环；连续下载两个文件，第二个文件应明显更快开始传输（跳过测速）。
+
 ## 7.2.1 改动（内置 OAuth Client ID）
 
 - 登录页内置本应用的 OAuth App Client ID（`DEFAULT_DEVICE_CLIENT_ID`），首次打开即可直接发起 Device Flow，无需先创建 OAuth App。
