@@ -4,7 +4,7 @@
 
 > 本项目为独立第三方客户端，与 GitHub, Inc. 无隶属关系。GitHub、Octocat 为其商标，项目名称仅用于说明兼容目标，不代表官方应用。
 
-![Android](https://img.shields.io/badge/Android-8.0%2B-1F883D) ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-A97BFF) ![React](https://img.shields.io/badge/React-18-0969DA) ![License](https://img.shields.io/badge/License-MIT-0969DA) ![APK](https://img.shields.io/badge/APK-7.2.0-black)
+![Android](https://img.shields.io/badge/Android-8.0%2B-1F883D) ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-A97BFF) ![React](https://img.shields.io/badge/React-18-0969DA) ![License](https://img.shields.io/badge/License-MIT-0969DA) ![APK](https://img.shields.io/badge/APK-7.2.1-black)
 
 ## 功能亮点
 
@@ -34,7 +34,7 @@
 
 ## 下载与安装
 
-- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.2.0.apk`（V7 网络与下载优化包）
+- 安装包：前往本仓库 [Releases](https://github.com/74267364484/GitHub-Mobile/releases) 下载 `GitHubMobile-7.2.1.apk`（V7 网络与下载优化包）
 - 系统要求：Android 8.0（API 26）及以上
 - 大小：4,065,545 字节（约 3.9 MB）
 - SHA-256：`71b368d220cd17397f932c89a776f2de000635835089770ddd0d4121e1d150a3`
@@ -54,7 +54,7 @@
 
 1. 首次启动直接进入「公开浏览」，无需账号即可查看公开仓库与搜索。
 2. 需要访问私有仓库、通知、个人主页或执行写操作时，进入「设置 → GitHub 连接」登录。
-3. 推荐使用“GitHub 账号登录”（OAuth Device Flow）：需要你自己的 OAuth App Client ID 并启用 Device Flow；密码只在 GitHub 官方页面输入。也可在高级选项中使用 Personal Access Token。授权令牌保存在 Android Keystore（AES-256-GCM）中，退出登录即清除。
+3. 推荐使用“GitHub 账号登录”（OAuth Device Flow）：应用已内置自己的 OAuth App Client ID（公开标识，不是密钥），直接点登录即可；想换成自己的 OAuth App 时，在登录页填入其 Client ID（须勾选 Enable Device Flow）即可覆盖。密码只在 GitHub 官方页面输入。也可在高级选项中使用 Personal Access Token。授权令牌保存在 Android Keystore（AES-256-GCM）中，退出登录即清除。
 4. 建议为 Token 勾选以下权限：
 
 | 权限 | 用途 |
@@ -176,7 +176,7 @@ OCTODECK_ALLOW_SERVER_TOKEN=1 node server/index.mjs
 
 ```bash
 ./scripts/build-apk.sh
-# 产物：GitHubMobile-7.2.0.apk（debug 签名，可直接安装）
+# 产物：GitHubMobile-7.2.1.apk（debug 签名，可直接安装）
 ```
 
 JDK / SDK 不在默认路径时：

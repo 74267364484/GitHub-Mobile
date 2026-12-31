@@ -1,5 +1,14 @@
 # V7 验证说明
 
+## 7.2.1 改动（内置 OAuth Client ID）
+
+- 登录页内置本应用的 OAuth App Client ID（`DEFAULT_DEVICE_CLIENT_ID`），首次打开即可直接发起 Device Flow，无需先创建 OAuth App。
+- 用户手动填写的 Client ID 会覆盖内置值，并新增「恢复内置 Client ID」一键还原。
+- `device_flow_disabled` / `incorrect_client_credentials` / `unsupported_grant_type` 转为中文提示。
+- 版本 7.2.1 / versionCode 721。
+
+验证要点：全新安装（或清除应用数据）→ 登录页 Client ID 已预填 `Ov23li…` → 点「使用 GitHub 账号登录」→ 弹出应用内 GitHub 页面并显示设备码 → 输入设备码并授权 → 自动回到应用并已登录。
+
 ## 7.2.0 改动（继续提速）
 
 - 镜像按 1 字节 Range 探测的首字节时间排序，自动先走最快源。

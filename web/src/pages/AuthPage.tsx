@@ -8,7 +8,8 @@ import { hostSummary } from '../lib/hosts'
 import { openGithubPage } from '../lib/deeplink'
 import { copyText } from '../lib/clipboard'
 import {
-  DEVICE_CLIENT_ID_KEY,
+  DEFAULT_DEVICE_CLIENT_ID,
+  deviceErrorMessage,
   deviceLoginHelpUrl,
   getDeviceClientId,
   requestDeviceCode,
@@ -114,7 +115,7 @@ export function AuthPage() {
         return
       }
       if (result.error) {
-        setDeviceError(result.error_description || result.error)
+        setDeviceError(deviceErrorMessage(result.error_description || result.error))
         setDevice(null)
         setDeviceBusy(false)
         return
@@ -147,7 +148,8 @@ export function AuthPage() {
       void poll(code, Math.max(5, code.interval || 5), gen)
     } catch (e) {
       if (gen !== generation.current) return
-      setDeviceError(e instanceof Error ? e.message : '无法发起 GitHub 账号登录')
+      const raw = e instanceof Error ? e.message : '无法发起 GitHub 账号登录'
+      setDeviceError(deviceErrorMessage(raw))
       setDeviceBusy(false)
     }
   }
@@ -215,7 +217,15 @@ export function AuthPage() {
                   disabled={deviceBusy}
                 />
                 <p className="form-hint">
-                  首次使用请创建一个 GitHub OAuth App，启用 Device Flow，并把 Client ID 填在这里。
+                  已内置本应用的 Client ID，直接点下面的按钮登录即可；只有想换成自己的 OAuth App 时才需要改这里（须勾选 Enable Device Flow）。
+                  {clientId.trim() !== DEFAULT_DEVICE_CLIENT_ID && (
+                    <button
+                      className="auth-help-link inline"
+                      onClick={() => { setClientId(DEFAULT_DEVICE_CLIENT_ID); setDeviceClientId(DEFAULT_DEVICE_CLIENT_ID) }}
+                    >
+                      恢复内置 Client ID
+                    </button>
+                  )}
                   <button className="auth-help-link inline" onClick={() => openGithubPage(deviceLoginHelpUrl())}>创建 OAuth App</button>
                 </p>
                 {deviceError && <div className="form-error">{deviceError}</div>}
@@ -302,7 +312,7 @@ export function AuthPage() {
         </div>
 
         <div className="auth-foot">
-          <span>GitHub Mobile v7.2.0</span>
+          <span>GitHub Mobile v7.2.1</span>
           <span>·</span>
           <span>与 GitHub, Inc. 无隶属关系</span>
         </div>

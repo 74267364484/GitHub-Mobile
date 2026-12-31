@@ -2,6 +2,13 @@
 
 本项目的版本变更记录。安装包与详细说明见 [Releases](https://github.com/74267364484/GitHub-Mobile/releases)。
 
+## 7.2.1
+
+- **内置 OAuth App Client ID**：登录页不再要求先自己创建 OAuth App，打开就能点「使用 GitHub 账号登录」，走 GitHub 官方设备码（Device Flow）完成邮箱/密码/两步验证；Client ID 是公开标识，不是密钥，令牌仍然只保存在本机 Keystore。
+- **可继续换自己的 OAuth App**：输入框仍在，填了自己的 Client ID 会覆盖内置值；旁边新增「恢复内置 Client ID」，可一键改回默认。
+- **错误提示可读**：`device_flow_disabled`、`incorrect_client_credentials`、`unsupported_grant_type` 会翻译成中文说明，不再直接抛英文代码。
+- 版本 7.2.1 / versionCode 721，签名不变，可直接覆盖安装。
+
 ## 7.2.0
 
 - **镜像自动选最快**：下载前用 1 字节 Range 探测所有已启用镜像，按首字节时间排序，先走最快的那个；失败/超时的排到最后，仍然会自动回退。
