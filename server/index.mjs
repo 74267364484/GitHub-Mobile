@@ -484,7 +484,7 @@ const server = http.createServer(async (req, res) => {
         defaultRepo: DEFAULT_REPO,
         host: hostState,
         native: false,
-        version: '7.2.2',
+        version: '7.2.3',
         proxy: Boolean(PROXY),
       })
       return

@@ -11,10 +11,17 @@ export const MIRROR_SOURCES = [
   { id: 'ghproxynet', name: 'ghproxy.net', prefix: 'https://ghproxy.net/' },
 ]
 
-export function mirrorPrefix(index = 0): string {
-  return (MIRROR_SOURCES[index] || MIRROR_SOURCES[0]).prefix
+/**
+ * Prefix for the mirror that should be used: the measured-fastest source wins,
+ * then a pinned index, then the first built-in source.
+ */
+export function mirrorPrefix(index = -1, fastest = ''): string {
+  const byName = fastest ? MIRROR_SOURCES.find((s) => s.name === fastest) : undefined
+  if (byName) return byName.prefix
+  if (index >= 0 && MIRROR_SOURCES[index]) return MIRROR_SOURCES[index].prefix
+  return MIRROR_SOURCES[0].prefix
 }
 
-export function mirrorCloneUrl(full: string, index = 0): string {
-  return `${mirrorPrefix(index)}https://github.com/${full}.git`
+export function mirrorCloneUrl(full: string, index = -1, fastest = ''): string {
+  return `${mirrorPrefix(index, fastest)}https://github.com/${full}.git`
 }

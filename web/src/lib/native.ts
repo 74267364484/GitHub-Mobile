@@ -222,6 +222,7 @@ export interface NativeFeatures {
   mirrorAuto?: boolean
   mirrorIndex?: number
   mirrorName?: string
+  mirrorFastest?: string
   mirrorSources?: string[]
   overlayGranted: boolean
   ignoringBatteryOptimizations: boolean

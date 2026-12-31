@@ -26,6 +26,7 @@ import { gh, invalidateCache, loadImage } from '../lib/api'
 import { copyText } from '../lib/clipboard'
 import { startDownload } from '../lib/downloads'
 import { mirrorCloneUrl } from '../lib/mirror'
+import { nativeFeatures } from '../lib/native'
 import {
   b64DecodeUnicode, compact, formatBytes, languagePercent, languageColor,
   timeAgo, firstLine, relativeLevel,
@@ -120,6 +121,8 @@ export function RepoCodePage({
   const branch = route.branch || defaultBranch
   const currentPath = (route.path || '').replace(/^\/+|\/+$/g, '')
   const full = `${owner}/${repoName}`
+  const native = nativeFeatures()
+  const cloneMirror = mirrorCloneUrl(full, native?.mirrorIndex ?? -1, native?.mirrorFastest || '')
 
   const treeState = useApi<{ tree: TreeEntry[]; truncated?: boolean }>(
     `/repos/${full}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
@@ -331,8 +334,8 @@ export function RepoCodePage({
                 </div>
                 <div className="clone-row">
                   <span className="clone-kind">镜像</span>
-                  <code>{mirrorCloneUrl(full)}</code>
-                  <button className="clone-copy" onClick={() => copy(mirrorCloneUrl(full), '镜像克隆地址已复制')} aria-label="复制镜像克隆地址">
+                  <code>{cloneMirror}</code>
+                  <button className="clone-copy" onClick={() => copy(cloneMirror, '镜像克隆地址已复制')} aria-label="复制镜像克隆地址">
                     <Octicon name="copy" size={16} />
                   </button>
                 </div>

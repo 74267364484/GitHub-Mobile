@@ -109,7 +109,7 @@ export function AppSettingsPage() {
     <div className="settings-page app-settings">
       <div className="page-heading">
         <h1>设置</h1>
-        <span className="page-heading-sub">GitHub Mobile v7.2.2</span>
+        <span className="page-heading-sub">GitHub Mobile v7.2.3</span>
       </div>
 
       <div className="settings-layout">
@@ -282,13 +282,14 @@ export function AppSettingsPage() {
                       <label className="settings-label">内置加速源</label>
                       <select
                         className="form-input"
-                        value={features.mirrorIndex ?? 0}
+                        value={features.mirrorIndex ?? -1}
                         onChange={(e) => {
                           const result = nativeSetMirrorSource(String(e.target.value))
                           if (result.features) setFeatures(result.features)
                           showToast(`加速源已切换为 ${result.features?.mirrorName || '内置源'}`, 'success')
                         }}
                       >
+                        <option value={-1}>自动（测速最快）</option>
                         {(features.mirrorSources || ['gh-proxy', 'gh-proxy.org', 'kdns', 'ednovas', 'ghproxy.net']).map((name, i) => (
                           <option key={`${name}-${i}`} value={i}>{name}</option>
                         ))}
@@ -591,7 +592,7 @@ export function AppSettingsPage() {
               <div className="about-app-head">
                 <span className="about-app-logo"><Octicon name="mark-github" size={40} /></span>
                 <div>
-                  <h3>GitHub Mobile <span className="about-version">v7.2.2</span></h3>
+                  <h3>GitHub Mobile <span className="about-version">v7.2.3</span></h3>
                   <p>与 GitHub 网页同构的 Android 客户端，内置可切换的 Host 映射。</p>
                 </div>
               </div>

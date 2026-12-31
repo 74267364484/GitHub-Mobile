@@ -33,6 +33,10 @@ object FeatureFlags {
     private const val MIRROR = "download_mirror"
     private const val MIRROR_AUTO = "download_mirror_auto"
     private const val MIRROR_INDEX = "download_mirror_index"
+    private const val MIRROR_FASTEST = "download_mirror_fastest"
+
+    /** [mirrorIndex] value meaning "whatever measured fastest". */
+    const val AUTO = -1
 
     fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -48,7 +52,7 @@ object FeatureFlags {
         prefs(context).edit().putBoolean(key, value).apply()
     }
 
-    fun segments(context: Context): Int = prefs(context).getInt(SEGMENTS, 4).coerceIn(1, 16)
+    fun segments(context: Context): Int = prefs(context).getInt(SEGMENTS, 16).coerceIn(1, 16)
 
     fun setSegments(context: Context, value: Int) {
         prefs(context).edit().putInt(SEGMENTS, value.coerceIn(1, 16)).apply()
@@ -77,30 +81,54 @@ object FeatureFlags {
         prefs(context).edit().putBoolean(MIRROR_AUTO, value).apply()
     }
 
+    /** Pin a source, or [AUTO] to always follow the fastest measured mirror. */
     fun mirrorIndex(context: Context): Int =
-        prefs(context).getInt(MIRROR_INDEX, 0).coerceIn(0, MIRRORS.size - 1)
+        prefs(context).getInt(MIRROR_INDEX, AUTO).coerceIn(AUTO, MIRRORS.size - 1)
 
     fun setMirrorIndex(context: Context, index: Int) {
-        prefs(context).edit().putInt(MIRROR_INDEX, index.coerceIn(0, MIRRORS.size - 1)).apply()
+        prefs(context).edit().putInt(MIRROR_INDEX, index.coerceIn(AUTO, MIRRORS.size - 1)).apply()
+    }
+
+    /** Name of the built-in source that won the last speed test, or null. */
+    fun fastestMirror(context: Context): String? =
+        prefs(context).getString(MIRROR_FASTEST, null)?.takeIf { it.isNotBlank() }
+
+    /** Records the winner of a speed test so the UI can show it without probing again. */
+    fun recordFastest(context: Context, mirrorUrl: String) {
+        val host = try {
+            java.net.URI(mirrorUrl).host
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val source = MIRRORS.firstOrNull { it.prefix.contains(host) } ?: return
+        prefs(context).edit().putString(MIRROR_FASTEST, source.name).apply()
     }
 
     /** Active mirror name for display, or "直连". */
     fun mirrorName(context: Context): String {
         if (mirror(context).isNotEmpty()) return "自定义"
         if (!mirrorAuto(context)) return "直连"
-        return MIRRORS.getOrNull(mirrorIndex(context))?.name ?: "直连"
+        val index = mirrorIndex(context)
+        if (index >= 0) return MIRRORS.getOrNull(index)?.name ?: "直连"
+        val fastest = fastestMirror(context)
+        return if (fastest.isNullOrEmpty()) "自动·测速中" else "自动·$fastest"
     }
 
     /**
-     * Mirror prefixes to try, in order: the selected one first, then the other
-     * built-in sources as fallbacks. Empty when mirroring is off.
+     * Mirror prefixes to try, in order: the pinned source first, or the last
+     * measured winner in automatic mode, then everything else as fallbacks.
+     * Empty when mirroring is off.
      */
     fun mirrorCandidates(context: Context): List<String> {
         val custom = mirror(context)
         if (custom.isNotEmpty()) return listOf(custom)
         if (!mirrorAuto(context)) return emptyList()
-        val start = mirrorIndex(context)
-        return MIRRORS.indices.map { MIRRORS[(start + it) % MIRRORS.size].prefix }
+        val index = mirrorIndex(context)
+        if (index >= 0) {
+            return MIRRORS.indices.map { MIRRORS[(index + it) % MIRRORS.size].prefix }
+        }
+        val fastest = fastestMirror(context)
+        return MIRRORS.sortedBy { if (it.name == fastest) 0 else 1 }.map { it.prefix }
     }
 
     fun toJson(context: Context): String = JSONObject().apply {
@@ -113,6 +141,7 @@ object FeatureFlags {
         put("mirrorAuto", mirrorAuto(context))
         put("mirrorIndex", mirrorIndex(context))
         put("mirrorName", mirrorName(context))
+        put("mirrorFastest", fastestMirror(context) ?: "")
         put("mirrorSources", org.json.JSONArray(MIRRORS.map { it.name }))
         put("overlayGranted", android.provider.Settings.canDrawOverlays(context))
         put("ignoringBatteryOptimizations", isIgnoringBatteryOptimizations(context))

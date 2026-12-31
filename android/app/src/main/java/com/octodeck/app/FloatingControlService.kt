@@ -165,7 +165,13 @@ class FloatingControlService : Service() {
             setOnClickListener {
                 if (!FeatureFlags.mirrorAuto(this@FloatingControlService)) return@setOnClickListener
                 if (FeatureFlags.mirror(this@FloatingControlService).isNotEmpty()) return@setOnClickListener
-                val next = (FeatureFlags.mirrorIndex(this@FloatingControlService) + 1) % FeatureFlags.MIRRORS.size
+                val current = FeatureFlags.mirrorIndex(this@FloatingControlService)
+                // Cycle 自动 → 各内置源 → 回到自动。
+                val next = when {
+                    current < 0 -> 0
+                    current + 1 >= FeatureFlags.MIRRORS.size -> FeatureFlags.AUTO
+                    else -> current + 1
+                }
                 FeatureFlags.setMirrorIndex(this@FloatingControlService, next)
                 text = mirrorText()
             }

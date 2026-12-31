@@ -126,7 +126,10 @@ object DownloadEngine {
     }
 
     /** mirror host -> (time to first byte in ns, measured at ms). */
-    private val mirrorSpeed = HashMap<String, Pair<Long, Long>>()
+    private val mirrorSpeed = ConcurrentHashMap<String, Pair<Long, Long>>()
+
+    @Volatile
+    private var warming = false
 
     private const val MIRROR_SPEED_TTL_MS = 10 * 60 * 1000L
 
@@ -140,6 +143,30 @@ object DownloadEngine {
         loadTasks()
         cleanOrphans()
         initialized = true
+        warmMirrors()
+    }
+
+    /**
+     * Probes all enabled mirrors once in the background so the floating window
+     * can show the fastest source before the first download starts. The results
+     * land in the same ten-minute cache [rankMirrors] reads.
+     */
+    fun warmMirrors() {
+        if (!initialized || warming) return
+        val candidates = FeatureFlags.mirrorCandidates(app)
+        if (candidates.size < 2) return
+        warming = true
+        Thread {
+            try {
+                val probeTarget = "https://github.com/octocat/Hello-World/archive/refs/heads/master.zip"
+                val urls = candidates.mapNotNull { mirrorUrl(it, probeTarget) }
+                rankMirrors(urls).firstOrNull()?.let { noteFastest(it) }
+            } catch (_: Exception) {
+                // Probing is best effort: a failure just means the first download ranks again.
+            } finally {
+                warming = false
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     fun onHostChanged() {
@@ -353,7 +380,9 @@ object DownloadEngine {
             val mirrors = FeatureFlags.mirrorCandidates(app).mapNotNull { mirrorUrl(it, task.url) }
             // Race the mirrors with a one-byte Range request and use the fastest
             // responder first; dead or slow sources sink to the end.
-            for (url in rankMirrors(mirrors)) {
+            val ranked = rankMirrors(mirrors)
+            ranked.firstOrNull()?.let { noteFastest(it) }
+            for (url in ranked) {
                 out.add(Candidate(url, null))
             }
         }
@@ -431,6 +460,13 @@ object DownloadEngine {
         java.net.URI(url).host ?: url
     } catch (_: Exception) {
         url
+    }
+
+    /** Remembers the winner so the floating window and settings can name it. */
+    private fun noteFastest(url: String) {
+        val score = mirrorSpeed[mirrorKey(url)]?.first ?: return
+        if (score == Long.MAX_VALUE) return
+        FeatureFlags.recordFastest(app, url)
     }
 
     private data class Candidate(val url: String, val token: String?)
