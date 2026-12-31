@@ -1,5 +1,14 @@
 # V7 验证说明
 
+## 7.1.1 改动（上传修复）
+
+- WebView 实现 `onShowFileChooser`，`<input type="file">` 可以打开系统文件选择器（支持多选、取消回调）。
+- `allowContentAccess` 改为开启，选中文件后 WebView 能读取 `content://` URI。
+- 应用内网页视图同样支持选择文件。
+- 版本 7.1.1 / versionCode 711。
+
+验证要点：仓库 → 代码 → 上传文件 → 选择文件（应弹出系统选择器）→ 提交，文件应出现在仓库里。
+
 ## 7.1.0 改动（镜像加速）
 
 - 下载 URL 先改写成镜像前缀（Release 附件、archive 源码包），失败按序切换其他镜像，最后回退直连/令牌 API。

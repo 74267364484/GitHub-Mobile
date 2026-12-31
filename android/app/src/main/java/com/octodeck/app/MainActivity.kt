@@ -18,6 +18,7 @@ import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -58,6 +59,28 @@ class MainActivity : ComponentActivity() {
     private var notificationAsked = false
 
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    /** Pending <input type="file"> callback from the WebView. */
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+
+    private val pickUploadFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val callback = fileChooserCallback
+        fileChooserCallback = null
+        if (callback == null) return@registerForActivityResult
+        val data = result.data
+        if (result.resultCode != RESULT_OK || data == null) {
+            callback.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+        val uris = mutableListOf<Uri>()
+        data.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index)?.uri?.let { uris.add(it) }
+            }
+        }
+        data.data?.let { if (uris.isEmpty()) uris.add(it) }
+        callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+    }
 
     private data class PendingDownload(val id: String, val url: String, val name: String, val accept: String, val fallback: String)
 
@@ -277,7 +300,8 @@ class MainActivity : ComponentActivity() {
             domStorageEnabled = true
             databaseEnabled = true
             allowFileAccess = false
-            allowContentAccess = false
+            // 上传文件需要 WebView 读取系统选择器返回的 content:// URI。
+            allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             mediaPlaybackRequiresUserGesture = true
             setSupportZoom(false)
@@ -351,6 +375,32 @@ class MainActivity : ComponentActivity() {
                 }
                 return true
             }
+
+            /**
+             * 仓库「上传文件」用 <input type="file">，WebView 必须把选择请求
+             * 转给系统文件选择器，否则点击没有任何反应。
+             */
+            override fun onShowFileChooser(
+                view: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams,
+            ): Boolean {
+                fileChooserCallback?.onReceiveValue(null)
+                fileChooserCallback = filePathCallback
+                val intent = fileChooserParams.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                return try {
+                    pickUploadFiles.launch(intent)
+                    true
+                } catch (e: Exception) {
+                    fileChooserCallback = null
+                    filePathCallback.onReceiveValue(null)
+                    false
+                }
+            }
         }
     }
 
@@ -410,6 +460,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         pendingDownload?.let { bridge.downloadCancelled(it.id) }
         pendingDownload = null
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
         webView.removeJavascriptInterface("OctoDeck")
         bridge.shutdown()
         webView.loadUrl("about:blank")

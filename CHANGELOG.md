@@ -2,6 +2,13 @@
 
 本项目的版本变更记录。安装包与详细说明见 [Releases](https://github.com/74267364484/GitHub-Mobile/releases)。
 
+## 7.1.1
+
+- **修复无法上传文件**：WebView 之前没有实现 `onShowFileChooser`，页面里的 `<input type="file">` 点击后没有任何反应。现在会把选择请求交给系统文件选择器，支持多选，取消或返回时正确回调，不会卡住下一次点击。
+- **修复选择文件后读取失败**：`allowContentAccess` 之前被关闭，即使选中文件，WebView 也读不到系统返回的 `content://` URI；现在已开启（`allowFileAccess` 仍为关闭）。
+- 应用内网页视图（登录、Token 管理、OAuth 授权页）同样补上了文件选择支持。
+- 版本 7.1.1 / versionCode 711，签名不变。
+
 ## 7.1.0
 
 - **镜像接管所有下载入口**：Release 附件、`archive` 源码包（zip/tar.gz）在应用内下载时，URL 会先改写成镜像地址（`https://gh-proxy.com/https://github.com/.../archive/refs/heads/main.zip`），失败按顺序尝试其他镜像，最后回退 GitHub 直连或带令牌的 API 地址。登录状态同样优先走镜像，但**永不把令牌发给镜像**。

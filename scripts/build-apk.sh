@@ -11,7 +11,7 @@ mkdir -p "$ROOT/android/app/src/main/assets/www"
 cp -a dist/. "$ROOT/android/app/src/main/assets/www/"
 cp src/data/hosts.json "$ROOT/android/app/src/main/assets/hosts.json"
 
-export JAVA_HOME="${OCTODECK_JAVA_HOME:-/root/.local/share/mise/installs/java/17.0.20+101}"
+export JAVA_HOME="${OCTODECK_JAVA_HOME:-/root/.local/share/mise/installs/java/17}"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 
@@ -57,7 +57,7 @@ fi
 cd "$ROOT/android"
 "$GRADLE" --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
-cp -f app/build/outputs/apk/debug/app-debug.apk "$ROOT/GitHubMobile-7.1.0.apk"
+cp -f app/build/outputs/apk/debug/app-debug.apk "$ROOT/GitHubMobile-7.1.1.apk"
 echo
-echo "APK: $ROOT/GitHubMobile-7.1.0.apk"
-ls -lh "$ROOT/GitHubMobile-7.1.0.apk"
+echo "APK: $ROOT/GitHubMobile-7.1.1.apk"
+ls -lh "$ROOT/GitHubMobile-7.1.1.apk"
